@@ -157,13 +157,45 @@ export class ProjectParticipantService {
     });
   }
 
-  async setAvatar(
-    id: string,
-    photo: string,
-    avatarFileId: string,
+  // The user's rows that show their Telegram avatar: harvested or imported
+  // ones, ones the bot already gave an avatar, and ones with no photo. A photo
+  // an admin uploaded for a manual row is left alone.
+  private telegramPhotoRows(
+    telegramId: bigint,
+  ): Prisma.ProjectParticipantWhereInput {
+    return {
+      telegramId,
+      OR: [
+        { source: ProjectParticipantSource.HARVESTED },
+        { avatarFileId: { not: null } },
+        { photo: null },
+      ],
+    };
+  }
+
+  /** Whether any row lags behind the user's current avatar (null: none). */
+  async needsTelegramAvatar(
+    telegramId: bigint,
+    avatarFileId: string | null,
+  ): Promise<boolean> {
+    const rows = await this.prisma.projectParticipant.findMany({
+      where: this.telegramPhotoRows(telegramId),
+      select: { photo: true, avatarFileId: true },
+    });
+    return rows.some((r) =>
+      avatarFileId
+        ? r.avatarFileId !== avatarFileId || !r.photo
+        : r.photo !== null,
+    );
+  }
+
+  async setTelegramAvatar(
+    telegramId: bigint,
+    photo: string | null,
+    avatarFileId: string | null,
   ): Promise<void> {
-    await this.prisma.projectParticipant.update({
-      where: { id },
+    await this.prisma.projectParticipant.updateMany({
+      where: this.telegramPhotoRows(telegramId),
       data: { photo, avatarFileId },
     });
   }

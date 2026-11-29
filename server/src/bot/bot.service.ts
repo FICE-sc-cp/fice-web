@@ -364,7 +364,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   private async harvestUser(user: User, departmentId: string) {
     if (user.is_bot) return;
     try {
-      const { id, isNew, needsAvatar } =
+      const { isNew, needsAvatar } =
         await this.projectParticipants.upsertFromTelegram(
           {
             id: user.id,
@@ -379,19 +379,10 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
           `Added Telegram user ${user.id} to the people of "${this.deptNames.get(departmentId) ?? departmentId}"`,
         );
       }
-      // Fetch the avatar only for newly-seen participants to avoid a
-      // getUserProfilePhotos call on every message in a busy chat. A refresh
-      // can be triggered manually from the admin later.
-      if (needsAvatar) {
-        const avatar = await this.fetchAndStoreAvatar(user.id);
-        if (avatar) {
-          await this.projectParticipants.setAvatar(
-            id,
-            avatar.photo,
-            avatar.fileId,
-          );
-        }
-      }
+      // Only rows without a photo here, so a busy chat doesn't cost a
+      // getUserProfilePhotos call per message; the chat members sync
+      // refreshes everyone's avatar.
+      if (needsAvatar) await this.refreshAvatar(user.id);
     } catch (err) {
       this.logger.warn(
         'Failed to harvest project participant: ' + errorMessage(err),
@@ -399,31 +390,46 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async fetchAndStoreAvatar(
-    userId: number,
-  ): Promise<{ photo: string; fileId: string } | null> {
-    if (!this.bot) return null;
+  /**
+   * Brings the user's rows to their current Telegram avatar: downloads it
+   * when it changed, clears it when they removed or hid it.
+   */
+  private async refreshAvatar(userId: number): Promise<void> {
+    if (!this.bot) return;
     try {
       const photos = await this.bot.api.getUserProfilePhotos(userId, {
         limit: 1,
       });
-      const sizes = photos.photos[0];
-      if (!sizes || sizes.length === 0) return null;
+      const sizes = photos.photos[0] ?? [];
       const largest = sizes[sizes.length - 1];
-      return {
-        photo: await this.downloadToUploads(largest.file_id, '.jpg'),
-        fileId: largest.file_unique_id,
-      };
+      const fileId = largest?.file_unique_id ?? null;
+      const telegramId = BigInt(userId);
+      if (
+        !(await this.projectParticipants.needsTelegramAvatar(
+          telegramId,
+          fileId,
+        ))
+      ) {
+        return;
+      }
+      const photo = largest
+        ? await this.downloadToUploads(largest.file_id, '.jpg')
+        : null;
+      await this.projectParticipants.setTelegramAvatar(
+        telegramId,
+        photo,
+        fileId,
+      );
     } catch (err) {
       this.logger.warn(
-        'Failed to download Telegram avatar: ' + errorMessage(err),
+        `Failed to refresh the Telegram avatar of ${userId}: ` +
+          errorMessage(err),
       );
-      return null;
     }
   }
 
-  /** Saves a Telegram file (bots get up to 20 MB) to the uploads, returns its URL. */
-  async downloadToUploads(fileId: string, ext: string): Promise<string> {
+  /** Downloads a Telegram file (bots get up to 20 MB). */
+  async download(fileId: string): Promise<Buffer> {
     if (!this.bot) throw new Error('TELEGRAM_BOT_TOKEN is not set');
     const file = await this.bot.api.getFile(fileId);
     if (!file.file_path) throw new Error('Telegram returned no file path');
@@ -432,11 +438,13 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
       `https://api.telegram.org/file/bot${token}/${file.file_path}`,
     );
     if (!res.ok) throw new Error(`Telegram file download: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  /** Saves a Telegram file to the uploads, returns its URL. */
+  async downloadToUploads(fileId: string, ext: string): Promise<string> {
     const filename = `${randomUUID()}${ext}`;
-    await writeFile(
-      resolve(UPLOAD_DIR, filename),
-      Buffer.from(await res.arrayBuffer()),
-    );
+    await writeFile(resolve(UPLOAD_DIR, filename), await this.download(fileId));
     return `${UPLOAD_URL_PREFIX}/${filename}`;
   }
 
@@ -519,6 +527,8 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
         select: { id: true, name: true, telegramChatId: true },
       });
 
+      // A person in several department chats has one avatar to check.
+      const avatarsChecked = new Set<number>();
       for (const dept of departments) {
         const ref = parseChatRef(dept.telegramChatId ?? undefined);
         if (!ref?.chatId) continue;
@@ -552,6 +562,9 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
             }
           } else if (status === 'error') {
             result.errors++;
+          } else if (!avatarsChecked.has(userId)) {
+            avatarsChecked.add(userId);
+            await this.refreshAvatar(userId);
           }
 
           // Small delay to respect Telegram rate limits

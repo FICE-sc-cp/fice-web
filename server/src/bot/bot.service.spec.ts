@@ -77,7 +77,8 @@ describe('BotService department people harvesting', () => {
       upsertFromTelegram: jest.fn(() =>
         Promise.resolve({ id: 'p1', isNew: true, needsAvatar: false }),
       ),
-      setAvatar: jest.fn(),
+      needsTelegramAvatar: jest.fn(() => Promise.resolve(false)),
+      setTelegramAvatar: jest.fn(),
       removeOrHideFromTelegram: jest.fn(() =>
         Promise.resolve({ action: 'deleted' }),
       ),

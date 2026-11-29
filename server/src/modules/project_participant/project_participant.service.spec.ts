@@ -256,3 +256,37 @@ describe('ProjectParticipantService.removeOrHideFromTelegram', () => {
     });
   });
 });
+
+describe('ProjectParticipantService.needsTelegramAvatar', () => {
+  const ask = (
+    rows: { photo: string | null; avatarFileId: string | null }[],
+    fileId: string | null,
+  ) =>
+    new ProjectParticipantService({
+      projectParticipant: { findMany: jest.fn(() => Promise.resolve(rows)) },
+    } as any).needsTelegramAvatar(1n, fileId);
+
+  it('wants the new avatar when any row has an older or none', async () => {
+    await expect(
+      ask([{ photo: '/a.jpg', avatarFileId: 'a' }], 'a'),
+    ).resolves.toBe(false);
+    await expect(
+      ask([{ photo: '/a.jpg', avatarFileId: 'a' }], 'b'),
+    ).resolves.toBe(true);
+    await expect(
+      ask([{ photo: '/x.jpg', avatarFileId: null }], 'b'),
+    ).resolves.toBe(true);
+    await expect(ask([{ photo: null, avatarFileId: null }], 'b')).resolves.toBe(
+      true,
+    );
+  });
+
+  it('clears a photo once the user has no avatar', async () => {
+    await expect(
+      ask([{ photo: '/a.jpg', avatarFileId: 'a' }], null),
+    ).resolves.toBe(true);
+    await expect(
+      ask([{ photo: null, avatarFileId: null }], null),
+    ).resolves.toBe(false);
+  });
+});
