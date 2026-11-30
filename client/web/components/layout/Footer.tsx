@@ -28,8 +28,8 @@ const CONTACTS: FooterLink[] = [
   },
   {
     Icon: MailIcon,
-    text: "fiot.studrada@lll.kpi.ua",
-    link: "mailto:fiot.studrada@lll.kpi.ua",
+    text: "fiot.studrada@edu.kpi.ua",
+    link: "mailto:fiot.studrada@edu.kpi.ua",
   },
   {
     Icon: LinkedinIcon,

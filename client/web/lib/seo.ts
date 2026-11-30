@@ -97,7 +97,7 @@ export const SITE_JSON_LD = {
       description:
         'Орган студентського самоврядування факультету інформатики та обчислювальної техніки КПІ ім. Ігоря Сікорського.',
       logo: `${SITE_URL}/icon.png`,
-      email: 'fiot.studrada@lll.kpi.ua',
+      email: 'fiot.studrada@edu.kpi.ua',
       sameAs: SOCIAL_PROFILES,
       parentOrganization: {
         '@type': 'CollegeOrUniversity',

@@ -126,7 +126,7 @@ export const DEPARTMENTS: Record<string, DepartmentData> = {
       {
         question: "Як звернутися до президії?",
         answer:
-          "Найпростіше — написати в бот Студради [@fice_robot](https://t.me/fice_robot): туди можна надіслати питання, пропозицію чи скаргу, а за потреби — анонімно. Для офіційних листів є пошта Студради [fiot.studrada@lll.kpi.ua](mailto:fiot.studrada@lll.kpi.ua).",
+          "Найпростіше — написати в бот Студради [@fice_robot](https://t.me/fice_robot): туди можна надіслати питання, пропозицію чи скаргу, а за потреби — анонімно. Для офіційних листів є пошта Студради [fiot.studrada@edu.kpi.ua](mailto:fiot.studrada@edu.kpi.ua).",
       },
       {
         question: "Як долучитися до Студради?",

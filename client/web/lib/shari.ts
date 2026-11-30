@@ -313,4 +313,4 @@ export const errorText = (err: unknown) =>
   err instanceof Error ? err.message : 'Щось пішло не так, спробуйте ще раз';
 
 export const SHARI_WORDS: [string, string, string] = ['шара', 'шари', 'шар'];
-export const COUNCIL_EMAIL = 'fiot.studrada@lll.kpi.ua';
+export const COUNCIL_EMAIL = 'fiot.studrada@edu.kpi.ua';
