@@ -277,6 +277,15 @@ export async function deliver(files: File[]) {
   }
 }
 
+/** `?tgUserId=&tgTag=`: the dev identity the API accepts only with AUTH_DISABLED. */
+export function devQuery(): string {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('tgUserId');
+  if (!id) return '';
+  const tag = params.get('tgTag') ?? '';
+  return `?tgUserId=${encodeURIComponent(id)}&tgTag=${encodeURIComponent(tag)}`;
+}
+
 const LOGIN_KEY = 'shari-login';
 
 export function savedLogin(): string {

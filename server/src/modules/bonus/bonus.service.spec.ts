@@ -1,0 +1,160 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type { BonusApplication } from '@prisma/client';
+import type { BotService } from '../../bot/bot.service';
+import type { PrismaService } from '../../database/prisma.service';
+import { BonusService } from './bonus.service';
+
+jest.mock('fs', () => ({
+  ...jest.requireActual<typeof import('fs')>('fs'),
+  existsSync: jest.fn(() => true),
+}));
+
+const FILE = '/uploads/0e352379-dbd8-407f-98a5-38d60ab53528.pdf';
+const boss = { telegramId: 1n, username: 'Boss', staffName: 'Boss' };
+const stranger = { telegramId: 2n, username: 'someone', staffName: 'x' };
+
+function setup(open = true) {
+  const rows = new Map<string, BonusApplication>();
+  let n = 0;
+  const prisma = {
+    siteSetting: {
+      findUnique: () =>
+        Promise.resolve(open ? null : { key: 'bonus_open', value: 'false' }),
+    },
+    departmentMember: {
+      findMany: () => Promise.resolve([{ telegramTag: '@boss' }]),
+    },
+    bonusApplication: {
+      create: ({ data }: { data: Partial<BonusApplication> }) => {
+        const row = {
+          id: `id-${++n}`,
+          telegramTag: null,
+          requested: null,
+          files: [],
+          status: 'NEW',
+          points: null,
+          note: null,
+          deanStatus: 'PENDING',
+          addedBy: null,
+          reviewedBy: null,
+          createdAt: new Date(),
+          ...data,
+        } as BonusApplication;
+        rows.set(row.id, row);
+        return Promise.resolve(row);
+      },
+      findMany: () => Promise.resolve([...rows.values()]),
+      findUnique: ({ where }: { where: { id: string } }) =>
+        Promise.resolve(rows.get(where.id) ?? null),
+      update: ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: Partial<BonusApplication>;
+      }) => {
+        const row = { ...rows.get(where.id)!, ...data };
+        rows.set(where.id, row);
+        return Promise.resolve(row);
+      },
+    },
+  };
+  const config = { get: () => undefined }; // no ADMIN_GROUP_CHAT_ID: the tag is enough
+  const service = new BonusService(
+    prisma as unknown as PrismaService,
+    config as unknown as ConfigService,
+    {} as BotService,
+  );
+  return { service, rows };
+}
+
+const form = {
+  fullName: '  Шевченко   Тарас Григорович ',
+  group: 'іп 31',
+  telegramTag: 'https://t.me/Taras_S',
+  points: 5,
+  reason: 'Організовував захід',
+  files: [{ url: FILE, name: 'сертифікат.pdf' }],
+};
+
+describe('BonusService', () => {
+  it('cleans up a submitted form', async () => {
+    const { service, rows } = setup();
+    const { id } = await service.submit(form);
+    expect(rows.get(id)).toMatchObject({
+      fullName: 'Шевченко Тарас Григорович',
+      group: 'ІП-31',
+      telegramTag: '@taras_s',
+      requested: 5,
+      files: [{ url: FILE, name: 'сертифікат.pdf' }],
+    });
+  });
+
+  it('refuses bad forms and a closed form', async () => {
+    const { service } = setup();
+    for (const bad of [
+      { group: 'КВ-31' },
+      { fullName: 'Тарас' },
+      { telegramTag: '@x' },
+      { files: [{ url: '/uploads/evil.html' }] },
+      { files: [{ url: FILE }, { url: FILE }] },
+    ]) {
+      await expect(service.submit({ ...form, ...bad })).rejects.toThrow(
+        BadRequestException,
+      );
+    }
+    await expect(setup(false).service.submit(form)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('lets only the presidium in', async () => {
+    const { service } = setup();
+    await expect(service.adminView(stranger)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(service.adminView(boss)).resolves.toMatchObject({
+      me: '@boss',
+    });
+  });
+
+  it('approves with the asked points and locks what the dean office has', async () => {
+    const { service } = setup();
+    const { id } = await service.submit(form);
+    await expect(
+      service.update(boss, id, { deanStatus: 'ENTERED' }),
+    ).rejects.toThrow(BadRequestException);
+
+    const approved = await service.update(boss, id, { status: 'APPROVED' });
+    expect(approved).toMatchObject({ points: 5, reviewedBy: '@boss' });
+
+    await service.update(boss, id, { deanStatus: 'ENTERED' });
+    await expect(service.update(boss, id, { points: 3 })).rejects.toThrow(
+      ConflictException,
+    );
+    await expect(
+      service.update(boss, id, { status: 'REJECTED' }),
+    ).rejects.toThrow(ConflictException);
+    // Notes and the mark itself stay editable; unmarking unlocks.
+    await service.update(boss, id, { note: 'ок' });
+    const changed = await service.update(boss, id, {
+      deanStatus: 'PENDING',
+      points: 3,
+    });
+    expect(changed).toMatchObject({ points: 3, deanStatus: 'PENDING' });
+
+    const rejected = await service.update(boss, id, { status: 'REJECTED' });
+    expect(rejected).toMatchObject({ points: null, deanStatus: 'PENDING' });
+  });
+
+  it('refuses to delete a student application', async () => {
+    const { service } = setup();
+    const { id } = await service.submit(form);
+    await expect(service.remove(boss, id)).rejects.toThrow(BadRequestException);
+  });
+});

@@ -1,18 +1,12 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/Button';
+import { TelegramLogin, type WidgetUser } from '@/components/ui/TelegramLogin';
 import { ApiError } from '@/lib/api';
-import { USER_BOT_USERNAME } from '@/lib/bot';
 import {
   COUNCIL_EMAIL,
+  devQuery,
   errorText,
   loginString,
   saveLogin,
@@ -24,17 +18,6 @@ import { AdminPanel } from './AdminPanel';
 import { GroupPanel } from './GroupPanel';
 import { Sphere } from './decor';
 import { Banner, ErrorText, Panel, Spinner } from './ui';
-
-type WidgetUser = Record<string, string | number>;
-
-/** `?tgUserId=&tgTag=`: the dev identity the API accepts only with AUTH_DISABLED. */
-function devQuery(): string {
-  const params = new URLSearchParams(window.location.search);
-  const id = params.get('tgUserId');
-  if (!id) return '';
-  const tag = params.get('tgTag') ?? '';
-  return `?tgUserId=${encodeURIComponent(id)}&tgTag=${encodeURIComponent(tag)}`;
-}
 
 const noSubscribe = () => () => {};
 
@@ -142,35 +125,4 @@ function SignIn({
       </div>
     </Panel>
   );
-}
-
-/** Telegram Login Widget of the user bot (its domain must be set in @BotFather → /setdomain). */
-function TelegramLogin({ onAuth }: { onAuth: (user: WidgetUser) => void }) {
-  const box = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = box.current;
-    if (!el || !USER_BOT_USERNAME) return;
-    (window as unknown as Record<string, unknown>).onShariTelegramAuth = onAuth;
-    const script = document.createElement('script');
-    script.src = 'https://telegram.org/js/telegram-widget.js?22';
-    script.async = true;
-    script.dataset.telegramLogin = USER_BOT_USERNAME;
-    script.dataset.size = 'large';
-    script.dataset.radius = '12';
-    script.dataset.userpic = 'false';
-    script.dataset.requestAccess = 'write';
-    script.dataset.onauth = 'onShariTelegramAuth(user)';
-    el.appendChild(script);
-    return () => el.replaceChildren();
-  }, [onAuth]);
-
-  if (!USER_BOT_USERNAME) {
-    return (
-      <ErrorText>
-        Вхід не налаштовано: немає імені бота (NEXT_PUBLIC_USER_BOT_USERNAME).
-      </ErrorText>
-    );
-  }
-  return <div ref={box} className="min-h-10" />;
 }

@@ -104,6 +104,15 @@ const SOUND = layer(
   { w: C.white },
 );
 const PLUS = layer(12, -3, ['..g..', '..g..', 'ggggg', '..g..', '..g..'], { g: C.green });
+/** A graduation cap: the board above the head, the cap over the brows, a tassel off the right edge. */
+const MORTARBOARD = layer(
+  0,
+  -3,
+  ['....ppyypp....', 'pllppppppppppp', '...kkkkkkkk..y', '...kkkkkkkk..y', '.............y', '............yy'],
+  { p: C.purple, l: C.purpleLight, k: '#7c3aed', y: C.yellow },
+);
+const SMALL_PLUS = (x: number, y: number, color: string): Layer =>
+  layer(x, y, ['.c.', 'ccc', '.c.'], { c: color });
 
 /** What the header frog wears on each section's pages. */
 export const OUTFITS = {
@@ -252,6 +261,13 @@ const SCENE_PARTS = {
   tee: [
     { layers: [TOTE, TOTE_PRINT] },
     { layers: [frog(), TEE, TEE_PRINT, TOES, SUNGLASSES], className: 'fs-hop' },
+  ],
+  /** Additional points: a graduation cap, pluses floating up. */
+  scholar: [
+    { layers: [frog(), MORTARBOARD], className: 'fs-hop' },
+    { layers: [SMALL_PLUS(16, 4, C.green)], className: 'fs-rise' },
+    { layers: [SMALL_PLUS(19, 0, C.cyan)], className: 'fs-rise', style: { animationDelay: '-1.2s' } },
+    { layers: [SMALL_PLUS(15, -3, C.yellow)], className: 'fs-rise', style: { animationDelay: '-2.4s' } },
   ],
   /** Join: calling everyone over, waving. */
   herald: [

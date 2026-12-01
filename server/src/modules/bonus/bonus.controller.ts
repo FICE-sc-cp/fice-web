@@ -1,0 +1,112 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import { resolveTelegramLogin } from '../../auth/telegram-login.util';
+import { APPLICANT_LIMIT_PER_IP, THROTTLE_TTL } from '../../common/throttle';
+import { sendXlsx } from '../../common/xlsx-response';
+import {
+  AddBonusDto,
+  BonusSettingsDto,
+  DeanStatusDto,
+  SubmitBonusDto,
+  UpdateBonusDto,
+} from './bonus.dto';
+import { BonusService } from './bonus.service';
+
+/**
+ * Додаткові бали: the public form, and the presidium's review behind the
+ * Telegram Login Widget (`x-telegram-login`, as on /shari).
+ */
+@ApiTags('bonus')
+@Controller('bonus')
+export class BonusController {
+  constructor(
+    private readonly bonus: BonusService,
+    private readonly config: ConfigService,
+  ) {}
+
+  private user(req: Request) {
+    const login = req.headers['x-telegram-login'];
+    const { tgUserId, tgTag } = req.query;
+    return resolveTelegramLogin(
+      this.config,
+      typeof login === 'string' ? login : undefined,
+      {
+        id: typeof tgUserId === 'string' ? tgUserId : undefined,
+        tag: typeof tgTag === 'string' ? tgTag : undefined,
+      },
+    );
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'Whether applications are accepted' })
+  async status() {
+    return { open: await this.bonus.isOpen() };
+  }
+
+  @Post()
+  @Throttle({ default: { limit: APPLICANT_LIMIT_PER_IP, ttl: THROTTLE_TTL } })
+  @ApiOperation({ summary: 'Apply for additional points' })
+  submit(@Body() dto: SubmitBonusDto) {
+    return this.bonus.submit(dto);
+  }
+
+  @Get('admin')
+  @ApiOperation({ summary: 'Every application and added row (presidium)' })
+  admin(@Req() req: Request) {
+    return this.bonus.adminView(this.user(req));
+  }
+
+  @Patch('admin/settings')
+  @ApiOperation({ summary: 'Open or close the form (presidium)' })
+  setOpen(@Req() req: Request, @Body() dto: BonusSettingsDto) {
+    return this.bonus.setOpen(this.user(req), dto.open);
+  }
+
+  @Post('admin/entries')
+  @ApiOperation({ summary: 'Give someone points without an application' })
+  add(@Req() req: Request, @Body() dto: AddBonusDto) {
+    return this.bonus.add(this.user(req), dto);
+  }
+
+  @Patch('admin/entries/:id')
+  @ApiOperation({ summary: 'Decide, mark for the dean, note or correct a row' })
+  update(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateBonusDto,
+  ) {
+    return this.bonus.update(this.user(req), id, dto);
+  }
+
+  @Delete('admin/entries/:id')
+  @ApiOperation({ summary: 'Delete a row the presidium added' })
+  remove(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.bonus.remove(this.user(req), id);
+  }
+
+  @Patch('admin/dean')
+  @ApiOperation({ summary: 'Set the dean office mark of many rows' })
+  setDeanStatus(@Req() req: Request, @Body() dto: DeanStatusDto) {
+    return this.bonus.setDeanStatus(this.user(req), dto);
+  }
+
+  @Get('admin/export')
+  @ApiOperation({ summary: 'The list and the applications as Excel' })
+  async export(@Req() req: Request, @Res() res: Response) {
+    sendXlsx(res, await this.bonus.exportXlsx(this.user(req)), 'bonus.xlsx');
+  }
+}

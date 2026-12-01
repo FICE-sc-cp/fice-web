@@ -1026,6 +1026,45 @@ model MerchOrderItem {
   @@index([variantId])
 }
 
+// ---- Додаткові бали: students apply on /bonus, the presidium reviews --------
+// Approved rows, and rows the presidium adds itself, make the list that goes to
+// the dean's office; deanStatus tracks what has been entered into its database.
+
+enum BonusStatus {
+  NEW
+  APPROVED
+  REJECTED
+}
+
+enum BonusDeanStatus {
+  PENDING
+  ENTERED
+  PROBLEM
+}
+
+model BonusApplication {
+  id          String          @id @default(uuid()) @db.Uuid
+  fullName    String          @db.VarChar(150)
+  group       String          @db.VarChar(20)
+  telegramTag String?         @db.VarChar(50)
+  // Points asked for in the form; null on a row the presidium added.
+  requested   Int?
+  reason      String          @db.Text
+  // [{ url, name }]: own public uploads (certificates and the like).
+  files       Json            @default("[]")
+  status      BonusStatus     @default(NEW)
+  // Approved points, set while status is APPROVED.
+  points      Int?
+  note        String?         @db.VarChar(1000)
+  deanStatus  BonusDeanStatus @default(PENDING)
+  // Tag of the presidium member who added the row; null = a student's application.
+  addedBy     String?         @db.VarChar(120)
+  reviewedBy  String?         @db.VarChar(120)
+  createdAt   DateTime        @default(now())
+
+  @@index([status])
+}
+
 // ---- Шари: teachers' bonuses for students (FICE birthday) -----------------
 // Teachers work through a personal link (token); starostas and the presidium
 // sign in with the Telegram Login Widget of the user bot. Each award's random

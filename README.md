@@ -377,6 +377,22 @@ code points to `PUBLIC_WEB_URL/shari/check/<award id>`, and the award ids are
 random. So a certificate made in an image editor, or one whose name was changed,
 fails the check, even though the template and this code are public.
 
+### Додаткові бали
+
+Applications for additional points for the council's lists to the dean's office.
+
+- `/bonus`: the public form (full name, group, Telegram tag, 1–20 points, the
+  reasoning, optional certificates as photo/PDF/Word uploads).
+- `/bonus/admin`: the presidium only (same sign-in and admin-group rule as on
+  `/shari`), meant for a computer screen. «Заявки» is the review queue: the text
+  and files of each application, the points to confirm, a comment, and a warning
+  when the same person applied twice (J / K move through the list). «Список
+  балів» holds the confirmed points by group, plus points the presidium adds
+  itself, each marked «не внесено / внесено / проблема» for the dean's database.
+  Points marked as entered are locked until the mark is taken off. The switch
+  on top opens or closes the form; Excel has the list and every application
+  with links to its files.
+
 ### Публікації
 
 Posts for the Telegram channel and the site, made from one topic of the media
@@ -436,6 +452,7 @@ is public; `POST`/`PATCH`/`PUT`/`DELETE` require admin auth unless noted.
 | Uploads | `POST /upload` | Upload an image, GIF or MP4/WEBM video (admin) → returns `{ url }`; files served at `/uploads/...`. `POST /upload/public` takes receipts and answer files without auth |
 | Interviews | `/interview` | Interview bot mini-app; auth by the interview bot's init data, roles from the DB |
 | Шари | `/shari` | Teachers call with their personal link token (`x-shari-token`), starostas and the presidium with Telegram Login Widget data (`x-telegram-login`); `GET /shari/check/:id` is public |
+| Додаткові бали | `/bonus` | Public `POST /bonus` (throttled); `/bonus/admin/*` for the presidium by Telegram Login Widget data (`x-telegram-login`) |
 | Мерч | `/merch` | Public catalog; customers by the merch bot's init data or `x-merch-token`; admin routes for admins of the bound chat |
 
 The **facts & results** section is computed from the database (events held,

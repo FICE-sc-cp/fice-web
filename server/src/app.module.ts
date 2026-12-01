@@ -28,6 +28,7 @@ import { BlockedUsersModule } from './modules/blocked-users/blocked-users.module
 import { InterviewModule } from './modules/interview/interview.module';
 import { MerchModule } from './modules/merch/merch.module';
 import { ShariModule } from './modules/shari/shari.module';
+import { BonusModule } from './modules/bonus/bonus.module';
 import { throttlerOptions } from './common/throttle';
 import { validateEnv } from './config/env.validation';
 
@@ -59,6 +60,7 @@ import { validateEnv } from './config/env.validation';
     InterviewModule,
     MerchModule,
     ShariModule,
+    BonusModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

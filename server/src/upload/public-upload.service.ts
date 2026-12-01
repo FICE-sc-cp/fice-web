@@ -141,6 +141,8 @@ export class PublicUploadService implements OnModuleInit, OnModuleDestroy {
             SELECT "value" FROM "EventRegistrationAnswer"
             WHERE "value" LIKE '[{"url":"/uploads/%'
           ) a ON strpos(a."value", '"url":"' || u.url || '"') > 0
+        UNION SELECT u.url FROM unnest(${urls}::text[]) AS u(url)
+          JOIN "BonusApplication" b ON strpos(b."files"::text, '"' || u.url || '"') > 0
         UNION SELECT "image" FROM "News" WHERE "image" = ANY(${urls})
         UNION SELECT "imageUrl" FROM "Fundraiser" WHERE "imageUrl" = ANY(${urls})
         UNION SELECT "photo" FROM "DepartmentHead" WHERE "photo" = ANY(${urls})
