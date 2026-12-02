@@ -237,17 +237,21 @@ export function BonusForm() {
           maxLength={MAX_REASON}
           rows={6}
           hint={
-            reason.length > MAX_REASON * 0.8 ? (
-              <span className="text-xs text-subtle">
-                {reason.length} / {MAX_REASON}
+            <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+              <span className="text-muted">
+                Опиши свою участь детально й по суті: від обґрунтування залежить, скільки балів ти отримаєш.
               </span>
-            ) : undefined
+              {reason.length > MAX_REASON * 0.8 && (
+                <span className="text-xs text-subtle">
+                  {reason.length} / {MAX_REASON}
+                </span>
+              )}
+            </p>
           }
         />
         <div className="flex flex-col gap-3">
           <p className="text-sm text-subtle">
-            Якщо маєш файли-підтвердження, додай їх сюди: сертифікати чи інші документи. Стосується
-            в основному волонтерів і благодійних фондів.
+            Якщо маєш файли-підтвердження, додай їх сюди: сертифікати чи інші документи.
           </p>
           <FileAnswerField
             question={FILE_QUESTION}
