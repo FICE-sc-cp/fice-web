@@ -128,17 +128,28 @@ export function BonusAdmin() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
-          <input
-            type="checkbox"
-            className="peer sr-only"
-            checked={open}
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-3 rounded-2xl border bg-surface py-2 pl-4 pr-2',
+            open ? 'border-brand-green/40' : 'border-brand-orange/50',
+          )}
+        >
+          <span aria-hidden className={cn('size-2.5 rounded-full', open ? 'bg-brand-green' : 'bg-brand-orange')} />
+          <span className="text-sm font-bold">
+            {open ? 'Форма відкрита: приймає заявки' : 'Форма закрита: заявки не приймаються'}
+          </span>
+          <SmallButton
+            tone={open ? 'red' : 'green'}
+            className="px-3.5 py-1.5"
             disabled={busy}
-            onChange={() => run(async () => setOpen((await api.setOpen(!open)).open))}
-          />
-          <span className="relative h-6 w-11 shrink-0 rounded-full bg-white/15 transition after:absolute after:left-1 after:top-1 after:size-4 after:rounded-full after:bg-white after:transition peer-checked:bg-brand-green peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-cyan" />
-          <span className="text-sm font-bold">{open ? 'Форма приймає заявки' : 'Прийом заявок закрито'}</span>
-        </label>
+            onClick={() => {
+              if (open && !window.confirm('Закрити форму? Студенти більше не зможуть подати заявку.')) return;
+              void run(async () => setOpen((await api.setOpen(!open)).open));
+            }}
+          >
+            {open ? 'Закрити форму' : 'Відкрити форму'}
+          </SmallButton>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <SmallButton tone="ghost" disabled={busy} onClick={() => run(load)} title="Підтягнути зміни інших членів президії">
             ↻ Оновити
