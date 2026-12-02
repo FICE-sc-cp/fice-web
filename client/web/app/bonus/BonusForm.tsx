@@ -243,14 +243,14 @@ export function BonusForm() {
 
       <div className="flex flex-col gap-3">
         {failure && (
-          <p role="alert" className="rounded-xl border border-brand-red/40 bg-brand-red/10 px-4 py-3 text-sm font-semibold text-brand-red">
+          <p role="alert" className="rounded-xl border border-brand-red/40 bg-brand-red/10 px-4 py-3 text-center text-sm font-semibold text-brand-red">
             {failure}
           </p>
         )}
         <button
           type="submit"
           disabled={sending || uploading}
-          className="flex h-14 items-center justify-center rounded-full bg-brand-green px-8 text-base font-extrabold text-black transition hover:bg-[#5cffad] active:scale-[0.98] disabled:opacity-50 sm:self-start"
+          className="flex h-14 items-center justify-center rounded-full bg-brand-green px-8 text-base font-extrabold text-black transition hover:bg-[#5cffad] active:scale-[0.98] disabled:opacity-50 sm:self-center"
         >
           {uploading ? 'Завантажуємо файли…' : sending ? 'Надсилаємо…' : 'Надіслати заявку'}
         </button>
