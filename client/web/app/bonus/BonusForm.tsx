@@ -5,7 +5,15 @@ import { FileAnswerField } from '@/components/ui/FileAnswerField';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import type { AnswerFile, EventQuestion } from '@/lib/api';
-import { MAX_FILES, MAX_POINTS, bonusApi, points as pointsText } from '@/lib/bonus';
+import {
+  MAX_FILES,
+  MAX_POINTS,
+  bonusApi,
+  cleanFullName,
+  fullNameProblem,
+  groupProblem,
+  points as pointsText,
+} from '@/lib/bonus';
 import { parseKpiGroup } from '@/lib/kpi-groups';
 import { cn } from '@/lib/utils';
 
@@ -35,9 +43,10 @@ export function BonusForm() {
 
   const check = (): Errors => {
     const found: Errors = {};
-    if (fullName.trim().split(/\s+/).length < 2) found.fullName = 'Вкажи прізвище, імʼя та по батькові';
-    const parsed = parseKpiGroup(group);
-    if (!parsed.valid || parsed.faculty !== 'ФІОТ') found.group = 'Шифр групи ФІОТ, наприклад ІП-31';
+    const nameError = fullNameProblem(fullName);
+    if (nameError) found.fullName = nameError;
+    const groupError = groupProblem(group);
+    if (groupError) found.group = groupError;
     if (!USERNAME.test(cleanTag(tag))) found.telegramTag = 'Тег у форматі @username';
     if (!points) found.points = 'Обери кількість балів';
     if (!reason.trim()) found.reason = 'Розкажи, за що ти претендуєш на бали';
@@ -56,7 +65,7 @@ export function BonusForm() {
     setSending(true);
     try {
       await bonusApi.submit({
-        fullName,
+        fullName: cleanFullName(fullName),
         group: parseKpiGroup(group).normalized,
         telegramTag: `@${cleanTag(tag)}`,
         points,
@@ -84,7 +93,7 @@ export function BonusForm() {
         </div>
         <dl className="grid w-full max-w-md grid-cols-[auto_1fr] gap-x-5 gap-y-2 rounded-2xl border border-border bg-bg-soft p-4 text-left text-sm">
           <dt className="text-subtle">ПІБ</dt>
-          <dd className="font-semibold">{fullName.trim()}</dd>
+          <dd className="font-semibold">{cleanFullName(fullName)}</dd>
           <dt className="text-subtle">Група</dt>
           <dd className="font-semibold">{parseKpiGroup(group).normalized}</dd>
           <dt className="text-subtle">Бали</dt>
@@ -117,6 +126,12 @@ export function BonusForm() {
             setFullName(e.target.value);
             clear('fullName');
           }}
+          onBlur={() => {
+            if (!fullName.trim()) return;
+            setFullName(cleanFullName(fullName));
+            const problem = fullNameProblem(fullName);
+            if (problem) setErrors((found) => ({ ...found, fullName: problem }));
+          }}
           error={errors.fullName}
           maxLength={150}
         />
@@ -130,8 +145,11 @@ export function BonusForm() {
               clear('group');
             }}
             onBlur={() => {
+              if (!group.trim()) return;
               const parsed = parseKpiGroup(group);
               if (parsed.valid) setGroup(parsed.normalized);
+              const problem = groupProblem(group);
+              if (problem) setErrors((found) => ({ ...found, group: problem }));
             }}
             error={errors.group}
             maxLength={20}

@@ -95,11 +95,49 @@ describe('BonusService', () => {
     });
   });
 
+  it('tidies a full name the way the dean office lists it', async () => {
+    const { service, rows } = setup();
+    for (const [typed, saved] of [
+      ['шевченко ТАРАС григорович', 'Шевченко Тарас Григорович'],
+      ['Марiя Коваль-Петренко', 'Марія Коваль-Петренко'], // Latin i
+      ["мар'яна квітка-основʼяненко", "Мар'яна Квітка-Основʼяненко"],
+      ['МакКензі Олена', 'МакКензі Олена'],
+      ['КОВАЛЬ-петренко МАРiЯ', 'Коваль-Петренко Марія'],
+    ]) {
+      const { id } = await service.submit({ ...form, fullName: typed });
+      expect(rows.get(id)?.fullName).toBe(saved);
+    }
+  });
+
+  it('takes only FICE groups', async () => {
+    const { service, rows } = setup();
+    for (const group of [
+      'ІТ-в61ф',
+      'ІА-зп61',
+      'ІВ-61мн',
+      'іо-з61мп',
+      'IП 31',
+    ]) {
+      const { id } = await service.submit({ ...form, group });
+      expect(rows.get(id)?.group).toMatch(/^І[АВІКМОПСТ]-/);
+    }
+    for (const group of ['ІЯ-31', 'ІН-41', 'КВ-31', 'ІП-3', 'ІП-31х', 'ІП']) {
+      await expect(service.submit({ ...form, group })).rejects.toThrow(
+        BadRequestException,
+      );
+    }
+  });
+
   it('refuses bad forms and a closed form', async () => {
     const { service } = setup();
     for (const bad of [
       { group: 'КВ-31' },
       { fullName: 'Тарас' },
+      { fullName: 'Шевченко Т. Г.' },
+      { fullName: 'Shevchenko Taras' },
+      { fullName: 'Шевченко Тарас 2' },
+      { fullName: 'Шевченко Тарас Григорович Іванович Петрович' },
+      { fullName: 'Шевченко Эдуард' },
       { telegramTag: '@x' },
       { files: [{ url: '/uploads/evil.html' }] },
       { files: [{ url: FILE }, { url: FILE }] },

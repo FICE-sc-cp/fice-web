@@ -1,4 +1,5 @@
 import { ApiError, request, type AnswerFile } from '@/lib/api';
+import { isFiceGroup, LATIN_TO_CYRILLIC, parseKpiGroup } from '@/lib/kpi-groups';
 import { saveFile } from '@/lib/shari';
 import { plural } from '@/lib/utils';
 
@@ -101,3 +102,35 @@ export const personKey = (e: Pick<BonusEntry, 'fullName' | 'group'>) =>
 
 /** 1 бал, 2 бали, 5 балів. */
 export const points = (n: number) => plural(n, ['бал', 'бали', 'балів']);
+
+/** A Ukrainian name word; parts joined by an apostrophe or a hyphen (Мар'яна, Квітка-Основʼяненко). */
+const UA_WORD = /^[А-ЩЬЮЯҐЄІЇа-щьюяґєії]+(?:['’ʼ`-][А-ЩЬЮЯҐЄІЇа-щьюяґєії]+)*$/;
+
+/** "Марія", "МакКензі": a part that already looks like a name keeps its letters. */
+const capitalize = (part: string) =>
+  /^\p{Lu}\p{Ll}/u.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+
+/** As the server saves it: Latin look-alikes made Cyrillic, шевченко / ШЕВЧЕНКО → Шевченко. */
+export function cleanFullName(raw: string): string {
+  return raw
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => [...word].map((ch) => LATIN_TO_CYRILLIC[ch] ?? ch).join('').split('-').map(capitalize).join('-'))
+    .join(' ');
+}
+
+export function fullNameProblem(raw: string): string | null {
+  const words = cleanFullName(raw).split(' ').filter(Boolean);
+  if (words.length < 2) return 'Вкажи прізвище, імʼя та по батькові';
+  if (words.length > 4 || !words.every((word) => UA_WORD.test(word))) {
+    return 'Напиши ПІБ повністю українськими літерами, без скорочень і цифр';
+  }
+  return null;
+}
+
+export function groupProblem(raw: string): string | null {
+  const parsed = parseKpiGroup(raw);
+  if (!parsed.valid) return 'Шифр групи у форматі ІП-31';
+  if (!isFiceGroup(parsed)) return `Приймаємо лише групи ФІОТ, а ${parsed.normalized} — не з ФІОТ`;
+  return null;
+}

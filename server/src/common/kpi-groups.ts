@@ -24,7 +24,7 @@ export const KPI_FACULTIES: Record<string, string> = {
   ННІТС: 'ННІ телекомунікаційних систем',
 };
 
-const LATIN_TO_CYRILLIC: Record<string, string> = {
+export const LATIN_TO_CYRILLIC: Record<string, string> = {
   A: 'А',
   B: 'В',
   C: 'С',
@@ -63,6 +63,29 @@ export function normalizeKpiGroup(raw: string): string {
   const prefix = compact.slice(0, 2).toUpperCase();
   const rest = compact.slice(2).replace(/^-/, '').toLowerCase();
   return rest ? `${prefix}-${rest}` : prefix;
+}
+
+/**
+ * Specialty codes of FICE groups (ІП-31, ІМ-61мн, ІТ-в61ф): a code that starts
+ * with І but none of these is no FICE group.
+ */
+export const FICE_PREFIXES = [
+  'ІА',
+  'ІВ',
+  'ІІ',
+  'ІК',
+  'ІМ',
+  'ІО',
+  'ІП',
+  'ІС',
+  'ІТ',
+];
+
+export function isFiceGroup(parsed: {
+  valid: boolean;
+  normalized: string;
+}): boolean {
+  return parsed.valid && FICE_PREFIXES.includes(parsed.normalized.slice(0, 2));
 }
 
 export interface KpiGroupParseResult {

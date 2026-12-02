@@ -9,6 +9,11 @@ import { ConfigService } from '@nestjs/config';
 import { BonusApplication, Prisma } from '@prisma/client';
 import * as ExcelJS from 'exceljs';
 import { inAdminGroup } from '../../auth/admin-group';
+import {
+  isFiceGroup,
+  LATIN_TO_CYRILLIC,
+  parseKpiGroup,
+} from '../../common/kpi-groups';
 import type { ResolvedTelegramUser } from '../../auth/init-data.util';
 import { BotService } from '../../bot/bot.service';
 import { PrismaService } from '../../database/prisma.service';
@@ -16,7 +21,7 @@ import { ownUploadExists, ownUploadUrl } from '../../upload/own-upload';
 import { extensionsOf } from '../../upload/upload-types';
 import { telegramTagOf } from '../event/registration-identity';
 import { PRESIDIUM_ROLES, tagUsername } from '../interview/interview-rules';
-import { compareGroups, normalizeGroup, oneLine } from '../shari/shari-rules';
+import { compareGroups, oneLine } from '../shari/shari-rules';
 import {
   AddBonusDto,
   BonusFileDto,
@@ -48,20 +53,53 @@ const DEAN_TEXT = {
   PROBLEM: 'проблема',
 } as const;
 
+/** A Ukrainian name word; parts joined by an apostrophe or a hyphen (Мар'яна, Квітка-Основʼяненко). */
+const UA_WORD = /^[А-ЩЬЮЯҐЄІЇа-щьюяґєії]+(?:['’ʼ`-][А-ЩЬЮЯҐЄІЇа-щьюяґєії]+)*$/;
+
+/** "Марія", "МакКензі": a part that already looks like a name keeps its letters. */
+const capitalize = (part: string) =>
+  /^\p{Lu}\p{Ll}/u.test(part)
+    ? part
+    : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+
+/**
+ * The full name as the dean's office lists it: Latin look-alike letters made
+ * Cyrillic, шевченко / ШЕВЧЕНКО → Шевченко (each part of a hyphenated name).
+ */
 function fullNameOf(raw: string): string {
-  const name = oneLine(raw);
-  if (name.split(' ').length < 2) {
+  const words = oneLine(raw)
+    .split(' ')
+    .filter(Boolean)
+    .map((word) =>
+      [...word]
+        .map((ch) => LATIN_TO_CYRILLIC[ch] ?? ch)
+        .join('')
+        .split('-')
+        .map(capitalize)
+        .join('-'),
+    );
+  if (words.length < 2) {
     throw new BadRequestException('Вкажи прізвище, імʼя та по батькові');
   }
-  return name;
+  if (words.length > 4 || !words.every((word) => UA_WORD.test(word))) {
+    throw new BadRequestException(
+      'Напиши ПІБ повністю українськими літерами, без скорочень і цифр',
+    );
+  }
+  return words.join(' ');
 }
 
 function groupOf(raw: string): string {
-  const group = normalizeGroup(raw);
-  if (!group) {
-    throw new BadRequestException('Вкажи шифр групи ФІОТ, наприклад ІП-31');
+  const parsed = parseKpiGroup(raw);
+  if (!parsed.valid) {
+    throw new BadRequestException('Вкажи шифр групи у форматі ІП-31');
   }
-  return group;
+  if (!isFiceGroup(parsed)) {
+    throw new BadRequestException(
+      `Приймаємо лише групи ФІОТ, а ${parsed.normalized} — не з ФІОТ`,
+    );
+  }
+  return parsed.normalized;
 }
 
 function tagOf(raw: string): string {
