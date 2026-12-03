@@ -5,7 +5,7 @@ import type {
 } from '@prisma/client';
 import type { LinkList } from '../event/registration-table';
 
-/** A status cell painted in its color, in the Google sheet and in Excel. */
+/** A status cell painted in its color in the Google sheet. */
 export interface Tinted {
   text: string;
   tint: keyof typeof TINTS;
@@ -81,7 +81,7 @@ export const APPLICATION_COLUMNS: [string, number][] = [
 
 /**
  * Students' applications (not the rows the presidium added), oldest first,
- * as the Excel export and the Google sheet show them. Files link to the site.
+ * as the Google sheet shows them. Files link to the site.
  */
 export function applicationsTable(
   rows: BonusApplication[],

@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BonusApplication, Prisma } from '@prisma/client';
-import * as ExcelJS from 'exceljs';
 import { inAdminGroup } from '../../auth/admin-group';
 import {
   isFiceGroup,
@@ -21,7 +20,7 @@ import { ownUploadExists, ownUploadUrl } from '../../upload/own-upload';
 import { extensionsOf } from '../../upload/upload-types';
 import { telegramTagOf } from '../event/registration-identity';
 import { PRESIDIUM_ROLES, tagUsername } from '../interview/interview-rules';
-import { compareGroups, oneLine } from '../shari/shari-rules';
+import { oneLine } from '../shari/shari-rules';
 import {
   AddBonusDto,
   BonusFileDto,
@@ -30,14 +29,7 @@ import {
   SubmitBonusDto,
   UpdateBonusDto,
 } from './bonus.dto';
-import {
-  APPLICATION_COLUMNS,
-  applicationsTable,
-  BonusCell,
-  BonusRoles,
-  DEAN_CELL,
-  TINTS,
-} from './bonus-table';
+import { BonusRoles } from './bonus-table';
 
 type User = ResolvedTelegramUser;
 
@@ -442,93 +434,5 @@ export class BonusService {
     if (row.deanStatus === 'ENTERED') throw new ConflictException(LOCKED);
     await this.prisma.bonusApplication.delete({ where: { id } });
     return { id };
-  }
-
-  async exportXlsx(user: User): Promise<Buffer> {
-    await this.requireAdmin(user);
-    const rows = await this.prisma.bonusApplication.findMany({
-      orderBy: { createdAt: 'asc' },
-    });
-    const web = (
-      this.config.get<string>('PUBLIC_WEB_URL')?.trim() ||
-      'https://fice-sc.kpi.ua'
-    ).replace(/\/$/, '');
-
-    const workbook = new ExcelJS.Workbook();
-    /** File links as "name: url" lines; status cells painted like in the Google sheet. */
-    const addRow = (ws: ExcelJS.Worksheet, cells: BonusCell[]) => {
-      const row = ws.addRow(
-        cells.map((cell) =>
-          typeof cell !== 'object'
-            ? cell
-            : 'tint' in cell
-              ? cell.text
-              : cell.links.map((l) => `${l.label}: ${l.uri}`).join('\n'),
-        ),
-      );
-      cells.forEach((cell, i) => {
-        if (typeof cell !== 'object' || !('tint' in cell)) return;
-        const { bg, fg } = TINTS[cell.tint];
-        const target = row.getCell(i + 1);
-        target.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'FF' + bg.slice(1).toUpperCase() },
-        };
-        target.font = {
-          bold: true,
-          color: { argb: 'FF' + fg.slice(1).toUpperCase() },
-        };
-      });
-      return row;
-    };
-    const sheet = (name: string, columns: [string, number][]) => {
-      const ws = workbook.addWorksheet(name);
-      ws.columns = columns.map(([header, width]) => ({ header, width }));
-      ws.getRow(1).font = { bold: true };
-      ws.views = [{ state: 'frozen', ySplit: 1 }];
-      return ws;
-    };
-
-    const list = sheet('Список балів', [
-      ['Група', 12],
-      ['ПІБ', 36],
-      ['Бали', 8],
-      ['Telegram', 22],
-      ['Звідки', 22],
-      ['База деканату', 14],
-      ['Коментар', 50],
-    ]);
-    rows
-      .filter((r) => r.status === 'APPROVED')
-      .sort(
-        (a, b) =>
-          compareGroups(a.group, b.group) ||
-          a.fullName.localeCompare(b.fullName, 'uk'),
-      )
-      .forEach((r) =>
-        addRow(list, [
-          r.group,
-          r.fullName,
-          r.points ?? '',
-          r.telegramTag ?? '',
-          r.addedBy ? `додано ${r.addedBy}` : 'заявка',
-          DEAN_CELL[r.deanStatus],
-          r.note ?? '',
-        ]),
-      );
-
-    const applications = sheet(
-      'Заявки',
-      APPLICATION_COLUMNS.map(([title, px]) => [title, Math.round(px / 7)]),
-    );
-    for (const cells of applicationsTable(rows, web).slice(1)) {
-      addRow(applications, cells).alignment = {
-        vertical: 'top',
-        wrapText: true,
-      };
-    }
-
-    return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 }

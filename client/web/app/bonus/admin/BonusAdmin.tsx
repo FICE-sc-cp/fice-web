@@ -162,9 +162,6 @@ export function BonusAdmin() {
           <SmallButton tone="ghost" disabled={busy} onClick={() => run(load)} title="Підтягнути зміни інших членів президії">
             ↻ Оновити
           </SmallButton>
-          <SmallButton disabled={busy} onClick={() => run(api.exportXlsx)}>
-            ⬇ Excel
-          </SmallButton>
           {sheetUrl && (
             <a
               href={sheetUrl}

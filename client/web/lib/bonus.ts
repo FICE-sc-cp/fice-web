@@ -1,6 +1,5 @@
-import { ApiError, request, type AnswerFile } from '@/lib/api';
+import { request, type AnswerFile } from '@/lib/api';
 import { isFiceGroup, LATIN_TO_CYRILLIC, parseKpiGroup } from '@/lib/kpi-groups';
-import { saveFile } from '@/lib/shari';
 import { plural } from '@/lib/utils';
 
 export const MAX_POINTS = 20;
@@ -123,15 +122,6 @@ export function bonusAdminApi(login: string, dev = '') {
       call<BonusAdminEntry[]>('DELETE', `/admins/${encodeURIComponent(telegramTag)}`),
     setDean: (ids: string[], deanStatus: DeanStatus) =>
       call<{ count: number }>('PATCH', '/dean', { ids, deanStatus }),
-    exportXlsx: async () => {
-      const res = await fetch(`/api-proxy/bonus/admin/export${dev}`, { headers: auth, cache: 'no-store' });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        throw new ApiError(data?.message ?? 'Не вдалося завантажити файл', res.status);
-      }
-      const blob = await res.blob();
-      saveFile(new File([blob], `dodatkovi-baly-${new Date().toISOString().slice(0, 10)}.xlsx`, { type: blob.type }));
-    },
   };
 }
 

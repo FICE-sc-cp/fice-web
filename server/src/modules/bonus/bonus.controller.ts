@@ -8,15 +8,13 @@ import {
   Patch,
   Post,
   Req,
-  Res,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Request, Response } from 'express';
+import type { Request } from 'express';
 import { resolveTelegramLogin } from '../../auth/telegram-login.util';
 import { APPLICANT_LIMIT_PER_IP, THROTTLE_TTL } from '../../common/throttle';
-import { sendXlsx } from '../../common/xlsx-response';
 import {
   AddBonusDto,
   BonusAdminDto,
@@ -115,11 +113,5 @@ export class BonusController {
   @ApiOperation({ summary: 'Set the dean office mark of many rows' })
   setDeanStatus(@Req() req: Request, @Body() dto: DeanStatusDto) {
     return this.bonus.setDeanStatus(this.user(req), dto);
-  }
-
-  @Get('admin/export')
-  @ApiOperation({ summary: 'The list and the applications as Excel' })
-  async export(@Req() req: Request, @Res() res: Response) {
-    sendXlsx(res, await this.bonus.exportXlsx(this.user(req)), 'bonus.xlsx');
   }
 }

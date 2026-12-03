@@ -396,8 +396,7 @@ Applications for additional points for the council's lists to the dean's office.
   балів» holds the confirmed points by group, plus points the presidium adds
   itself, each marked «не внесено / внесено / проблема» for the dean's database.
   Points marked as entered are locked until the mark is taken off. The switch
-  on top opens or closes the form; Excel has the list and every application
-  with links to its files.
+  on top opens or closes the form.
 - With `GOOGLE_BONUS_SPREADSHEET_ID` set, students' applications are mirrored
   into the first tab of that spreadsheet every 30 s (the first pass after a
   start writes all of them), with roles, status, points and file links; the
