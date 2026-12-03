@@ -3,15 +3,15 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { TelegramLogin, type WidgetUser } from '@/components/ui/TelegramLogin';
 import { ApiError } from '@/lib/api';
-import { bonusAdminApi, points, type BonusEntry } from '@/lib/bonus';
+import { bonusAdminApi, points, type BonusAdminApi, type BonusAdminEntry, type BonusEntry } from '@/lib/bonus';
 import { devQuery, errorText, loginString, saveLogin, savedLogin } from '@/lib/shari';
 import { cn } from '@/lib/utils';
 import { PointsList } from './PointsList';
 import { Review } from './Review';
-import { Segmented, SmallButton } from './ui';
+import { Segmented, SmallButton, fieldClass } from './ui';
 
 const noSubscribe = () => () => {};
-type Tab = 'review' | 'list';
+type Tab = 'review' | 'list' | 'access';
 
 export function BonusAdmin() {
   // Read from the browser after hydration (null on the server render). Same sign-in as /shari.
@@ -23,6 +23,8 @@ export function BonusAdmin() {
   const api = useMemo(() => bonusAdminApi(login ?? '', dev), [login, dev]);
 
   const [me, setMe] = useState<string | null>(null);
+  const [isPresidium, setIsPresidium] = useState(false);
+  const [admins, setAdmins] = useState<BonusAdminEntry[]>([]);
   const [open, setOpen] = useState(true);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
   const [items, setItems] = useState<BonusEntry[] | null>(null);
@@ -36,6 +38,8 @@ export function BonusAdmin() {
       api.view().then(
         (view) => {
           setMe(view.me);
+          setIsPresidium(view.isPresidium);
+          setAdmins(view.admins);
           setOpen(view.open);
           setSheetUrl(view.sheetUrl);
           setItems(view.items);
@@ -97,8 +101,10 @@ export function BonusAdmin() {
   if (!signedIn) {
     return (
       <Card className="max-w-xl">
-        <h2 className="text-2xl font-extrabold tracking-tight">Вхід для президії</h2>
-        <p className="mt-2 text-muted">Увійди через Telegram тим акаунтом, що є в списку президії.</p>
+        <h2 className="text-2xl font-extrabold tracking-tight">Вхід</h2>
+        <p className="mt-2 text-muted">
+          Увійди через Telegram. Сюди пускає президію і тих, кому вона дала доступ.
+        </p>
         <div className="mt-6">
           <TelegramLogin onAuth={onAuth} />
         </div>
@@ -207,10 +213,13 @@ export function BonusAdmin() {
         items={[
           { id: 'review', label: 'Заявки', count: fresh || undefined, on: 'bg-brand-cyan text-black' },
           { id: 'list', label: 'Список балів', count: approved.length, on: 'bg-brand-green text-black' },
+          ...(isPresidium ? [{ id: 'access' as const, label: 'Доступ', on: 'bg-brand-purple text-white' }] : []),
         ]}
       />
 
-      {tab === 'review' ? (
+      {tab === 'access' && isPresidium ? (
+        <Access api={api} admins={admins} onChange={setAdmins} />
+      ) : tab === 'review' ? (
         <Review api={api} items={items} selected={selected} onSelect={setSelected} put={put} />
       ) : (
         <PointsList
@@ -256,5 +265,96 @@ function Stat({
       </div>
       {children}
     </div>
+  );
+}
+
+/** Who else may work here besides the presidium (as on /shari). */
+function Access({
+  api,
+  admins,
+  onChange,
+}: {
+  api: BonusAdminApi;
+  admins: BonusAdminEntry[];
+  onChange: (admins: BonusAdminEntry[]) => void;
+}) {
+  const [tag, setTag] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<BonusAdminEntry[]>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await action());
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="max-w-3xl">
+      <h2 className="text-2xl font-extrabold tracking-tight">Доступ</h2>
+      <p className="mt-2 text-muted">
+        Президія має доступ завжди. Тут його можна дати ще комусь, не додаючи в президію: людина бачить і
+        змінює все те саме, крім цього списку.
+      </p>
+      <form
+        className="mt-5 flex flex-wrap items-center gap-3"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (await run(() => api.addAdmin(tag))) setTag('');
+        }}
+      >
+        <input
+          value={tag}
+          onChange={(e) => setTag(e.target.value)}
+          placeholder="@username"
+          aria-label="Тег у Telegram"
+          maxLength={80}
+          className={`${fieldClass} sm:w-72`}
+        />
+        <SmallButton type="submit" tone="green" disabled={busy || !tag.trim()}>
+          Дати доступ
+        </SmallButton>
+      </form>
+      <p className="mt-3 text-sm text-subtle">
+        Доступ привʼяжеться до Telegram-акаунта, коли людина вперше увійде сюди, тож попроси її зайти одразу.
+      </p>
+      {error && <p className="mt-2 text-sm font-semibold text-brand-red">{error}</p>}
+      {admins.length > 0 && (
+        <ul className="mt-5 divide-y divide-border rounded-2xl border border-border">
+          {admins.map((a) => (
+            <li key={a.telegramTag} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+              <div className="min-w-[12rem] flex-1">
+                <div className="font-bold">{a.telegramTag}</div>
+                <div className="text-sm text-subtle">додали: {a.addedBy}</div>
+              </div>
+              <span
+                className={cn(
+                  'rounded-full px-3 py-1 text-xs font-bold',
+                  a.signedIn ? 'bg-brand-green/15 text-brand-green' : 'bg-white/[0.06] text-subtle',
+                )}
+              >
+                {a.signedIn ? 'вже входили' : 'ще не входили'}
+              </span>
+              <SmallButton
+                tone="red"
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm(`Забрати доступ у ${a.telegramTag}?`)) void run(() => api.removeAdmin(a.telegramTag));
+                }}
+              >
+                Забрати доступ
+              </SmallButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import type { BonusStatus, DeanStatus } from '@/lib/bonus';
 import { cn } from '@/lib/utils';
 
@@ -86,6 +86,64 @@ export function SmallButton({
       )}
       {...props}
     />
+  );
+}
+
+/** Copies text for pasting into the dean's database; says so for a moment. */
+export function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          // No clipboard permission (an in-app browser, say): copy the old way.
+          const area = Object.assign(document.createElement('textarea'), { value: text });
+          document.body.append(area);
+          area.select();
+          document.execCommand('copy');
+          area.remove();
+        }
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+      title={`Копіювати: ${label}`}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-colors',
+        copied
+          ? 'border-brand-green/60 bg-brand-green/10 text-brand-green'
+          : 'border-border bg-bg-soft text-muted hover:border-white/40 hover:text-fg',
+        className,
+      )}
+    >
+      {copied ? (
+        'Скопійовано ✓'
+      ) : (
+        <>
+          <svg viewBox="0 0 16 16" aria-hidden className="size-3.5">
+            <rect x="5" y="5" width="9" height="9" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M11 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+          {label}
+        </>
+      )}
+    </button>
+  );
+}
+
+/** "Староста ІП-31" and the like, as small violet tags. */
+export function RoleTags({ labels }: { labels: string[] }) {
+  if (!labels.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {labels.map((label) => (
+        <span key={label} className="rounded-lg bg-brand-purple/15 px-2.5 py-1 text-xs font-bold text-[#cf9bff]">
+          {label}
+        </span>
+      ))}
+    </div>
   );
 }
 

@@ -1052,6 +1052,9 @@ model BonusApplication {
   reason      String          @db.Text
   // [{ url, name }]: own public uploads (certificates and the like).
   files       Json            @default("[]")
+  // What the student is in the faculty's life: { starosta?, deputy?, curator?:
+  // group; council?: departments; councilOther? } (see bonus-table.ts).
+  roles       Json            @default("{}")
   status      BonusStatus     @default(NEW)
   // Approved points, set while status is APPROVED.
   points      Int?
@@ -1063,6 +1066,15 @@ model BonusApplication {
   createdAt   DateTime        @default(now())
 
   @@index([status])
+}
+
+/// People outside the presidium the presidium let into /bonus/admin, like
+/// ShariAdmin: bound to the Telegram account on first sign-in.
+model BonusAdmin {
+  telegramTag String   @id @db.VarChar(50)
+  telegramId  BigInt?
+  addedBy     String   @db.VarChar(120)
+  createdAt   DateTime @default(now())
 }
 
 // ---- Шари: teachers' bonuses for students (FICE birthday) -----------------

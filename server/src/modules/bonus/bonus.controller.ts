@@ -19,6 +19,7 @@ import { APPLICANT_LIMIT_PER_IP, THROTTLE_TTL } from '../../common/throttle';
 import { sendXlsx } from '../../common/xlsx-response';
 import {
   AddBonusDto,
+  BonusAdminDto,
   BonusSettingsDto,
   DeanStatusDto,
   SubmitBonusDto,
@@ -74,6 +75,18 @@ export class BonusController {
   @ApiOperation({ summary: 'Open or close the form (presidium)' })
   setOpen(@Req() req: Request, @Body() dto: BonusSettingsDto) {
     return this.bonus.setOpen(this.user(req), dto.open);
+  }
+
+  @Post('admin/admins')
+  @ApiOperation({ summary: 'Let someone outside the presidium in (presidium)' })
+  addAdmin(@Req() req: Request, @Body() dto: BonusAdminDto) {
+    return this.bonus.addAdmin(this.user(req), dto.telegramTag);
+  }
+
+  @Delete('admin/admins/:tag')
+  @ApiOperation({ summary: 'Take that access away (presidium)' })
+  removeAdmin(@Req() req: Request, @Param('tag') tag: string) {
+    return this.bonus.removeAdmin(this.user(req), tag);
   }
 
   @Post('admin/entries')

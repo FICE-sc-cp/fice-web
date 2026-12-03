@@ -12,6 +12,7 @@ const row = (over: Partial<BonusApplication>): BonusApplication => ({
   requested: 5,
   reason: 'Організовував захід',
   files: [],
+  roles: {},
   status: 'NEW',
   points: null,
   note: null,
@@ -89,6 +90,11 @@ describe('BonusSheetService', () => {
       row({
         id: 'b',
         createdAt: new Date('2026-12-02T10:00:00Z'),
+        roles: {
+          starosta: 'ІП-31',
+          council: ['Медіа', 'Інше'],
+          councilOther: 'Спорт',
+        },
         status: 'APPROVED',
         points: 4,
         deanStatus: 'ENTERED',
@@ -110,11 +116,12 @@ describe('BonusSheetService', () => {
     expect(written).toHaveLength(3); // header + two applications, oldest first
     expect(text(0, 1)).toBe('ПІБ');
     expect(text(1, 1)).toBe('Коваль Марія Петрівна');
-    expect(text(2, 4)).toBe(5);
-    expect(text(2, 8)).toBe(4);
-    expect(text(2, 9)).toBe('внесено');
-    expect(written[2].values[9].userEnteredFormat).toBeDefined(); // painted
-    expect(written[2].values[6].textFormatRuns?.[0].format.link?.uri).toBe(
+    expect(text(2, 4)).toBe('Староста ІП-31 · Студрада: Медіа, Інше (Спорт)');
+    expect(text(2, 5)).toBe(5);
+    expect(text(2, 9)).toBe(4);
+    expect(text(2, 10)).toBe('внесено');
+    expect(written[2].values[10].userEnteredFormat).toBeDefined(); // painted
+    expect(written[2].values[7].textFormatRuns?.[0].format.link?.uri).toBe(
       'https://site/uploads/a.pdf',
     );
     expect(requests.some((r) => r.appendDimension?.dimension === 'ROWS')).toBe(

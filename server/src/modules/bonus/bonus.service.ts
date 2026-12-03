@@ -25,6 +25,7 @@ import { compareGroups, oneLine } from '../shari/shari-rules';
 import {
   AddBonusDto,
   BonusFileDto,
+  BonusRolesDto,
   DeanStatusDto,
   SubmitBonusDto,
   UpdateBonusDto,
@@ -33,6 +34,7 @@ import {
   APPLICATION_COLUMNS,
   applicationsTable,
   BonusCell,
+  BonusRoles,
   DEAN_CELL,
   TINTS,
 } from './bonus-table';
@@ -93,6 +95,34 @@ function groupOf(raw: string): string {
   return parsed.normalized;
 }
 
+/** The roles checked in the form, their groups checked like the student's own. */
+function rolesOf(dto: BonusRolesDto = {}): BonusRoles {
+  const roles: BonusRoles = {};
+  if (dto.starosta && dto.deputy) {
+    throw new BadRequestException(
+      'Староста і заступник старости не можуть бути обрані одночасно',
+    );
+  }
+  for (const role of ['starosta', 'deputy', 'curator'] as const) {
+    if (dto[role] !== undefined) roles[role] = groupOf(dto[role]);
+  }
+  if (dto.council !== undefined) {
+    const council = [...new Set(dto.council)];
+    if (!council.length) {
+      throw new BadRequestException('Обери свій департамент у Студраді');
+    }
+    roles.council = council;
+    if (council.includes('Інше')) {
+      const other = oneLine(dto.councilOther);
+      if (!other) {
+        throw new BadRequestException('Напиши, який саме департамент');
+      }
+      roles.councilOther = other;
+    }
+  }
+  return roles;
+}
+
 function tagOf(raw: string): string {
   const username = tagUsername(raw);
   if (!username) {
@@ -151,6 +181,7 @@ export class BonusService {
         requested: dto.points,
         reason: dto.reason.trim(),
         files: filesOf(dto.files ?? []),
+        roles: rolesOf(dto.roles) as Prisma.InputJsonObject,
       },
       select: { id: true },
     });
@@ -159,26 +190,66 @@ export class BonusService {
 
   // ---- Presidium -----------------------------------------------------------
 
-  /** Presidium = a presidium tag plus membership in the admin group (see admin-group.ts). Returns their tag. */
-  private async requirePresidium(user: User): Promise<string> {
+  /**
+   * Presidium = a presidium tag plus membership in the admin group (see
+   * admin-group.ts). Admin = presidium or someone the presidium let in on the
+   * Доступ tab, bound to the account on first sign-in (as on /shari). `me` is
+   * the tag decisions are signed with.
+   */
+  private async access(user: User) {
     const username = tagUsername(user.username);
-    const presidium = username
-      ? await this.prisma.departmentMember.findMany({
-          where: { role: { in: PRESIDIUM_ROLES }, telegramTag: { not: null } },
-          select: { telegramTag: true },
-        })
-      : [];
-    const tagged = presidium.some(
-      (m) => tagUsername(m.telegramTag) === username,
-    );
-    if (
-      !username ||
-      !tagged ||
-      !(await inAdminGroup(this.config, this.bot, user.telegramId))
-    ) {
+    const [presidium, added] = await Promise.all([
+      username
+        ? this.prisma.departmentMember.findMany({
+            where: {
+              role: { in: PRESIDIUM_ROLES },
+              telegramTag: { not: null },
+            },
+            select: { telegramTag: true },
+          })
+        : ([] as { telegramTag: string | null }[]),
+      this.prisma.bonusAdmin.findFirst({
+        where: {
+          OR: [
+            { telegramId: user.telegramId },
+            ...(username
+              ? [{ telegramId: null, telegramTag: telegramTagOf(username) }]
+              : []),
+          ],
+        },
+      }),
+    ]);
+    if (added && added.telegramId === null) {
+      await this.prisma.bonusAdmin.update({
+        where: { telegramTag: added.telegramTag },
+        data: { telegramId: user.telegramId },
+      });
+    }
+    const isPresidium =
+      presidium.some((m) => tagUsername(m.telegramTag) === username) &&
+      (await inAdminGroup(this.config, this.bot, user.telegramId));
+    return {
+      isPresidium,
+      isAdmin: isPresidium || !!added,
+      me: username ? telegramTagOf(username) : (added?.telegramTag ?? ''),
+    };
+  }
+
+  /** The presidium and the people it let in. Returns the tag to sign with. */
+  private async requireAdmin(user: User): Promise<string> {
+    const { isAdmin, me } = await this.access(user);
+    if (!isAdmin) {
+      throw new ForbiddenException(
+        'Це доступно лише президії та тим, кому вона дала доступ',
+      );
+    }
+    return me;
+  }
+
+  private async requirePresidium(user: User) {
+    if (!(await this.access(user)).isPresidium) {
       throw new ForbiddenException('Це доступно лише президії');
     }
-    return telegramTagOf(username);
   }
 
   private async row(id: string): Promise<BonusApplication> {
@@ -190,16 +261,25 @@ export class BonusService {
   }
 
   async adminView(user: User) {
-    const me = await this.requirePresidium(user);
-    const [open, items] = await Promise.all([
+    const { isAdmin, isPresidium, me } = await this.access(user);
+    if (!isAdmin) {
+      throw new ForbiddenException(
+        'Це доступно лише президії та тим, кому вона дала доступ',
+      );
+    }
+    const [open, items, admins] = await Promise.all([
       this.isOpen(),
       this.prisma.bonusApplication.findMany({ orderBy: { createdAt: 'asc' } }),
+      // Only the presidium manages who else gets in.
+      isPresidium ? this.adminList() : [],
     ]);
     const sheet = this.config
       .get<string>('GOOGLE_BONUS_SPREADSHEET_ID')
       ?.trim();
     return {
       me,
+      isPresidium,
+      admins,
       open,
       items,
       sheetUrl: sheet
@@ -208,8 +288,51 @@ export class BonusService {
     };
   }
 
-  async setOpen(user: User, open: boolean) {
+  private async adminList() {
+    const rows = await this.prisma.bonusAdmin.findMany({
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((a) => ({
+      telegramTag: a.telegramTag,
+      signedIn: a.telegramId !== null,
+      addedBy: a.addedBy,
+    }));
+  }
+
+  /** Lets someone outside the presidium in, with everything but this list. */
+  async addAdmin(user: User, rawTag: string) {
     await this.requirePresidium(user);
+    const username = tagUsername(rawTag);
+    if (!username) throw new BadRequestException('Вкажи @тег у Telegram');
+    const telegramTag = telegramTagOf(username);
+    if (await this.prisma.bonusAdmin.findUnique({ where: { telegramTag } })) {
+      throw new ConflictException('У цієї людини вже є доступ');
+    }
+    await this.prisma.bonusAdmin.create({
+      data: {
+        telegramTag,
+        addedBy: (user.username ? `@${user.username}` : user.staffName).slice(
+          0,
+          120,
+        ),
+      },
+    });
+    return this.adminList();
+  }
+
+  async removeAdmin(user: User, rawTag: string) {
+    await this.requirePresidium(user);
+    const username = tagUsername(rawTag);
+    if (username) {
+      await this.prisma.bonusAdmin.deleteMany({
+        where: { telegramTag: telegramTagOf(username) },
+      });
+    }
+    return this.adminList();
+  }
+
+  async setOpen(user: User, open: boolean) {
+    await this.requireAdmin(user);
     await this.prisma.siteSetting.upsert({
       where: { key: OPEN_KEY },
       create: { key: OPEN_KEY, value: String(open) },
@@ -219,7 +342,7 @@ export class BonusService {
   }
 
   async add(user: User, dto: AddBonusDto) {
-    const me = await this.requirePresidium(user);
+    const me = await this.requireAdmin(user);
     return this.prisma.bonusApplication.create({
       data: {
         fullName: fullNameOf(dto.fullName),
@@ -239,7 +362,7 @@ export class BonusService {
    * entered into the dean's database are locked until that mark is taken off.
    */
   async update(user: User, id: string, dto: UpdateBonusDto) {
-    const me = await this.requirePresidium(user);
+    const me = await this.requireAdmin(user);
     const row = await this.row(id);
     const status = dto.status ?? row.status;
     const points =
@@ -268,6 +391,26 @@ export class BonusService {
       if (status !== 'APPROVED') data.deanStatus = 'PENDING';
     }
     if (dto.deanStatus) data.deanStatus = dto.deanStatus;
+    // A student's words and points can be fixed only before the decision;
+    // what a row the presidium added is for, any time.
+    if (dto.reason !== undefined || dto.requested !== undefined) {
+      const fixable = row.addedBy
+        ? dto.requested === undefined
+        : row.status === 'NEW';
+      if (!fixable) {
+        throw new BadRequestException(
+          'Обґрунтування і бали можна змінити лише в нової заявки',
+        );
+      }
+      if (dto.reason !== undefined) {
+        const reason = dto.reason.trim();
+        if (!reason && !row.addedBy) {
+          throw new BadRequestException('Обґрунтування не може бути порожнім');
+        }
+        data.reason = reason;
+      }
+      if (dto.requested !== undefined) data.requested = dto.requested;
+    }
     if (dto.note !== undefined) data.note = dto.note.trim() || null;
     if (dto.fullName !== undefined) data.fullName = fullNameOf(dto.fullName);
     if (dto.group !== undefined) data.group = groupOf(dto.group);
@@ -279,7 +422,7 @@ export class BonusService {
 
   /** Marks many rows of the list at once (a whole group entered, say). */
   async setDeanStatus(user: User, dto: DeanStatusDto) {
-    await this.requirePresidium(user);
+    await this.requireAdmin(user);
     const { count } = await this.prisma.bonusApplication.updateMany({
       where: { id: { in: dto.ids }, status: 'APPROVED' },
       data: { deanStatus: dto.deanStatus },
@@ -289,7 +432,7 @@ export class BonusService {
 
   /** Only rows the presidium added; a student's application is rejected instead. */
   async remove(user: User, id: string) {
-    await this.requirePresidium(user);
+    await this.requireAdmin(user);
     const row = await this.row(id);
     if (!row.addedBy) {
       throw new BadRequestException(
@@ -302,7 +445,7 @@ export class BonusService {
   }
 
   async exportXlsx(user: User): Promise<Buffer> {
-    await this.requirePresidium(user);
+    await this.requireAdmin(user);
     const rows = await this.prisma.bonusApplication.findMany({
       orderBy: { createdAt: 'asc' },
     });

@@ -6,6 +6,30 @@ import { plural } from '@/lib/utils';
 export const MAX_POINTS = 20;
 export const MAX_FILES = 10;
 
+/** Student council departments a member picks (the server checks the same list). */
+export const COUNCIL_DEPARTMENTS = ['Проєктний', 'Медіа', 'Мерч', 'ДЯО', 'Партнерка', 'Абітка', 'Інше'];
+
+/** The groups a starosta, deputy or curator is of; a council member's departments. */
+export interface BonusRoles {
+  starosta?: string;
+  deputy?: string;
+  curator?: string;
+  council?: string[];
+  councilOther?: string;
+}
+
+/** The roles as labels: "Староста ІП-31", "Студрада: Медіа, Інше (Спорт)". */
+export function roleLabels(roles: BonusRoles | null | undefined): string[] {
+  const r = roles ?? {};
+  const council = (r.council ?? []).map((d) => (d === 'Інше' && r.councilOther ? `Інше (${r.councilOther})` : d));
+  return [
+    r.starosta && `Староста ${r.starosta}`,
+    r.deputy && `Заступник старости ${r.deputy}`,
+    r.curator && `Куратор ${r.curator}`,
+    council.length ? `Студрада: ${council.join(', ')}` : '',
+  ].filter((label): label is string => !!label);
+}
+
 export type BonusStatus = 'NEW' | 'APPROVED' | 'REJECTED';
 export type DeanStatus = 'PENDING' | 'ENTERED' | 'PROBLEM';
 
@@ -16,6 +40,7 @@ export interface BonusForm {
   points: number;
   reason: string;
   files: AnswerFile[];
+  roles: BonusRoles;
 }
 
 export interface BonusEntry {
@@ -27,6 +52,7 @@ export interface BonusEntry {
   requested: number | null;
   reason: string;
   files: AnswerFile[];
+  roles: BonusRoles;
   status: BonusStatus;
   points: number | null;
   note: string | null;
@@ -37,8 +63,17 @@ export interface BonusEntry {
   createdAt: string;
 }
 
+export interface BonusAdminEntry {
+  telegramTag: string;
+  signedIn: boolean;
+  addedBy: string;
+}
+
 export interface BonusAdminView {
   me: string;
+  isPresidium: boolean;
+  /** People the presidium let in; empty for everyone else. */
+  admins: BonusAdminEntry[];
   open: boolean;
   items: BonusEntry[];
   /** The Google spreadsheet applications are mirrored to, when one is set up. */
@@ -46,7 +81,8 @@ export interface BonusAdminView {
 }
 
 export type EntryPatch = Partial<
-  Pick<BonusEntry, 'status' | 'points' | 'deanStatus' | 'fullName' | 'group'> & {
+  Pick<BonusEntry, 'status' | 'points' | 'deanStatus' | 'fullName' | 'group' | 'reason'> & {
+    requested: number;
     note: string;
     telegramTag: string;
   }
@@ -82,6 +118,9 @@ export function bonusAdminApi(login: string, dev = '') {
     add: (entry: NewEntry) => call<BonusEntry>('POST', '/entries', entry),
     update: (id: string, patch: EntryPatch) => call<BonusEntry>('PATCH', `/entries/${id}`, patch),
     remove: (id: string) => call<{ id: string }>('DELETE', `/entries/${id}`),
+    addAdmin: (telegramTag: string) => call<BonusAdminEntry[]>('POST', '/admins', { telegramTag }),
+    removeAdmin: (telegramTag: string) =>
+      call<BonusAdminEntry[]>('DELETE', `/admins/${encodeURIComponent(telegramTag)}`),
     setDean: (ids: string[], deanStatus: DeanStatus) =>
       call<{ count: number }>('PATCH', '/dean', { ids, deanStatus }),
     exportXlsx: async () => {

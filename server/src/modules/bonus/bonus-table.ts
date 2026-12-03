@@ -21,6 +21,30 @@ export const TINTS = {
   blue: { bg: '#e8f0fe', fg: '#1a56db' },
 };
 
+export interface BonusRoles {
+  starosta?: string;
+  deputy?: string;
+  curator?: string;
+  council?: string[];
+  councilOther?: string;
+}
+
+/** "Староста ІП-31 · Куратор ІП-51 · Студрада: Медіа, Інше (Спорт)". */
+export function rolesText(raw: unknown): string {
+  const roles = (raw ?? {}) as BonusRoles;
+  const council = (roles.council ?? []).map((d) =>
+    d === 'Інше' && roles.councilOther ? `Інше (${roles.councilOther})` : d,
+  );
+  return [
+    roles.starosta && `Староста ${roles.starosta}`,
+    roles.deputy && `Заступник старости ${roles.deputy}`,
+    roles.curator && `Куратор ${roles.curator}`,
+    council.length && `Студрада: ${council.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 const KYIV_TIME = new Intl.DateTimeFormat('uk-UA', {
   dateStyle: 'short',
   timeStyle: 'short',
@@ -45,6 +69,7 @@ export const APPLICATION_COLUMNS: [string, number][] = [
   ['ПІБ', 230],
   ['Група', 80],
   ['Telegram', 140],
+  ['Ролі', 220],
   ['Просить', 70],
   ['Обґрунтування', 420],
   ['Файли', 220],
@@ -75,6 +100,7 @@ export function applicationsTable(
           r.fullName,
           r.group,
           r.telegramTag ?? '',
+          rolesText(r.roles),
           r.requested ?? '',
           r.reason,
           files.length

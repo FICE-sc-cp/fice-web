@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -29,6 +30,46 @@ export class BonusFileDto {
   @IsString()
   @MaxLength(255)
   name?: string;
+}
+
+/** Student council departments a member picks; «Інше» comes with its name. */
+export const COUNCIL_DEPARTMENTS = [
+  'Проєктний',
+  'Медіа',
+  'Мерч',
+  'ДЯО',
+  'Партнерка',
+  'Абітка',
+  'Інше',
+];
+
+/** Each role checked in the form: the group it is about, or the departments. */
+export class BonusRolesDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  starosta?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  deputy?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  curator?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(COUNCIL_DEPARTMENTS.length)
+  @IsIn(COUNCIL_DEPARTMENTS, { each: true })
+  council?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  councilOther?: string;
 }
 
 /** Name, group and tag: what a student types and the presidium may correct. */
@@ -66,6 +107,11 @@ export class SubmitBonusDto extends PersonDto {
   @ValidateNested({ each: true })
   @Type(() => BonusFileDto)
   files?: BonusFileDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BonusRolesDto)
+  roles?: BonusRolesDto;
 }
 
 /** Points the presidium gives someone without an application. */
@@ -90,6 +136,18 @@ export class UpdateBonusDto {
   @IsOptional()
   @IsEnum(BonusStatus)
   status?: BonusStatus;
+
+  /** The reasoning and the points asked for, while the application is new. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_REASON)
+  reason?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_POINTS)
+  requested?: number;
 
   @IsOptional()
   @IsInt()
@@ -133,6 +191,13 @@ export class DeanStatusDto {
 
   @IsEnum(BonusDeanStatus)
   deanStatus: BonusDeanStatus;
+}
+
+export class BonusAdminDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  telegramTag: string;
 }
 
 export class BonusSettingsDto {

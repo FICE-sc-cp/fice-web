@@ -7,6 +7,7 @@ import {
   MAX_POINTS,
   personKey,
   points,
+  roleLabels,
   type BonusAdminApi,
   type BonusEntry,
   type BonusStatus,
@@ -15,7 +16,7 @@ import {
 import { errorText } from '@/lib/shari';
 import { fileKindOf, FILE_KINDS } from '@/lib/uploads';
 import { cn } from '@/lib/utils';
-import { Linkified, STATUS, Segmented, SmallButton, fieldClass, when } from './ui';
+import { CopyButton, Linkified, RoleTags, STATUS, Segmented, SmallButton, fieldClass, when } from './ui';
 
 type Filter = BonusStatus | 'ALL';
 const POINTS = Array.from({ length: MAX_POINTS }, (_, i) => i + 1);
@@ -195,6 +196,8 @@ function Detail({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  // Fixing the student's reasoning and points, while the application is new.
+  const [draft, setDraft] = useState<{ reason: string; requested: number } | null>(null);
   const locked = entry.deanStatus === 'ENTERED';
   const status = STATUS[entry.status];
 
@@ -203,6 +206,22 @@ function Detail({
     setError(null);
     try {
       onSaved(await api.update(entry.id, { ...patch, note }));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveDraft = async () => {
+    if (!draft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await api.update(entry.id, draft);
+      if (pts === entry.requested) setPts(saved.requested ?? pts);
+      setDraft(null);
+      onSaved(saved);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -240,6 +259,9 @@ function Detail({
               )}
               <span className="text-subtle">подано {when(entry.createdAt)}</span>
             </div>
+            <div className="mt-3">
+              <RoleTags labels={roleLabels(entry.roles)} />
+            </div>
           </div>
           <div className="shrink-0 text-right">
             <div className="text-4xl font-black leading-none tabular-nums sm:text-5xl">{entry.requested}</div>
@@ -274,10 +296,69 @@ function Detail({
       )}
 
       <section className="p-5 sm:p-7">
-        <h3 className="text-sm font-bold text-subtle">Обґрунтування</h3>
-        <p className="mt-2 whitespace-pre-wrap break-words text-base leading-relaxed">
-          <Linkified text={entry.reason} />
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-subtle">Обґрунтування</h3>
+          {!draft && (
+            <div className="flex gap-2">
+              <CopyButton text={entry.reason} label="Копіювати" />
+              {entry.status === 'NEW' && (
+                <button
+                  type="button"
+                  onClick={() => setDraft({ reason: entry.reason, requested: entry.requested ?? 1 })}
+                  className="rounded-full border border-border bg-bg-soft px-3 py-1 text-xs font-bold text-muted transition-colors hover:border-white/40 hover:text-fg"
+                >
+                  Редагувати
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {draft ? (
+          <div className="mt-3 flex flex-col gap-4">
+            <textarea
+              value={draft.reason}
+              onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
+              rows={Math.min(14, Math.max(5, draft.reason.split('\n').length + 2))}
+              maxLength={4000}
+              aria-label="Обґрунтування"
+              className={`${fieldClass} resize-y text-base leading-relaxed`}
+            />
+            <div>
+              <div className="mb-2 text-sm font-bold text-subtle">Просить балів</div>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Просить балів">
+                {POINTS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={draft.requested === n}
+                    onClick={() => setDraft({ ...draft, requested: n })}
+                    className={cn(
+                      'size-9 rounded-lg text-sm font-extrabold tabular-nums transition-colors',
+                      draft.requested === n
+                        ? 'bg-fg text-black'
+                        : 'bg-white/[0.06] text-muted hover:bg-white/15 hover:text-fg',
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <SmallButton tone="green" disabled={busy || !draft.reason.trim()} onClick={saveDraft}>
+                Зберегти зміни
+              </SmallButton>
+              <SmallButton tone="ghost" disabled={busy} onClick={() => setDraft(null)}>
+                Скасувати
+              </SmallButton>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-2 whitespace-pre-wrap break-words text-base leading-relaxed">
+            <Linkified text={entry.reason} />
+          </p>
+        )}
       </section>
 
       {entry.files.length > 0 && (

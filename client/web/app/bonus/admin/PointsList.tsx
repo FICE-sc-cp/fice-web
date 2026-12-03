@@ -5,13 +5,14 @@ import {
   MAX_POINTS,
   personKey,
   points,
+  roleLabels,
   type BonusAdminApi,
   type BonusEntry,
   type DeanStatus,
 } from '@/lib/bonus';
 import { errorText } from '@/lib/shari';
 import { plural } from '@/lib/utils';
-import { DEAN, Segmented, SmallButton, fieldClass } from './ui';
+import { CopyButton, DEAN, RoleTags, Segmented, SmallButton, fieldClass } from './ui';
 
 type Filter = DeanStatus | 'ALL';
 const DEAN_ITEMS = (Object.keys(DEAN) as DeanStatus[]).map((id) => ({ id, label: DEAN[id].label, on: DEAN[id].on }));
@@ -181,6 +182,7 @@ export function PointsList({
                           />
                         </div>
                       </div>
+                      <Reasoning entry={e} />
                       {expanded === e.id && (
                         <EditRow
                           api={api}
@@ -217,6 +219,27 @@ export function PointsList({
   );
 }
 
+/** Roles and the reasoning under a row, with quick copies for the dean's database. */
+function Reasoning({ entry }: { entry: BonusEntry }) {
+  const roles = roleLabels(entry.roles);
+  return (
+    <div className="-mt-1 flex flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-start sm:gap-4">
+      <div className="min-w-0 flex-1">
+        <RoleTags labels={roles} />
+        {entry.reason && (
+          <p className={`${roles.length ? 'mt-2' : ''} line-clamp-2 whitespace-pre-line break-words text-sm text-muted`}>
+            {entry.reason}
+          </p>
+        )}
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <CopyButton text={entry.fullName} label="ПІБ" />
+        {entry.reason && <CopyButton text={entry.reason} label="Обґрунтування" />}
+      </div>
+    </div>
+  );
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
@@ -245,6 +268,8 @@ function EditRow({
     telegramTag: entry.telegramTag ?? '',
     points: entry.points ?? 1,
     note: entry.note ?? '',
+    // What a row the presidium added is for; a student's own words stay as reviewed.
+    ...(entry.addedBy ? { reason: entry.reason } : {}),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -310,7 +335,24 @@ function EditRow({
           onChange={(e) => set({ note: e.target.value })}
         />
       </Field>
-      {entry.reason && entry.addedBy && <p className="text-sm text-muted">За що: {entry.reason}</p>}
+      {entry.addedBy ? (
+        <Field label="За що">
+          <textarea
+            className={`${fieldClass} resize-y`}
+            rows={3}
+            value={form.reason ?? ''}
+            maxLength={4000}
+            onChange={(e) => set({ reason: e.target.value })}
+          />
+        </Field>
+      ) : (
+        entry.reason && (
+          <div>
+            <div className="text-xs font-bold text-subtle">Обґрунтування</div>
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{entry.reason}</p>
+          </div>
+        )
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <SmallButton type="submit" tone="green" disabled={busy}>
           Зберегти

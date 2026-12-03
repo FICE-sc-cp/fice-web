@@ -382,10 +382,15 @@ fails the check, even though the template and this code are public.
 
 Applications for additional points for the council's lists to the dean's office.
 
-- `/bonus`: the public form (full name, group, Telegram tag, 1–20 points, the
-  reasoning, optional certificates as photo/PDF/Word uploads).
-- `/bonus/admin`: the presidium only (same sign-in and admin-group rule as on
-  `/shari`), meant for a computer screen. «Заявки» is the review queue: the text
+- `/bonus`: the public form (full name, group, Telegram tag, the roles the
+  student ticks (starosta or deputy, curator, each with its group; council
+  member with departments), 1–20 points, the reasoning, optional certificates
+  as photo/PDF/Word uploads). Only FICE groups are accepted.
+- `/bonus/admin`: the presidium (same sign-in and admin-group rule as on
+  `/shari`) and the people it lets in on the «Доступ» tab, who get everything
+  but that list; meant for a computer screen. A new application's reasoning
+  and points can be edited before the decision, and the list has quick copy
+  buttons for the full name and the reasoning, for the dean's database. «Заявки» is the review queue: the text
   and files of each application, the points to confirm, a comment, and a warning
   when the same person applied twice (J / K move through the list). «Список
   балів» holds the confirmed points by group, plus points the presidium adds
@@ -395,10 +400,10 @@ Applications for additional points for the council's lists to the dean's office.
   with links to its files.
 - With `GOOGLE_BONUS_SPREADSHEET_ID` set, students' applications are mirrored
   into the first tab of that spreadsheet every 30 s (the first pass after a
-  start writes all of them), with status, points and file links; the status
-  and dean's database cells are painted by their value. Rows keep their
-  places, so the team can add its own columns to the right. The «Google
-  Таблиця» button on `/bonus/admin` opens it.
+  start writes all of them), with roles, status, points and file links; the
+  status and dean's database cells are painted by their value. Rows
+  keep their places, so the team can add its own columns to the right. The
+  «Google Таблиця» button on `/bonus/admin` opens it.
 
 ### Публікації
 
