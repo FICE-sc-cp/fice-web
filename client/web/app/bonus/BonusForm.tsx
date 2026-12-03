@@ -34,9 +34,6 @@ type Errors = Partial<Record<'fullName' | 'group' | 'telegramTag' | 'points' | '
 
 type Prompts = Map<string, string>;
 
-/** What a student replaces with their own words on a prompt line. */
-const HINT = '[опиши коротко, що робив]';
-
 /** The groups typed so far that are FICE groups, normalized. */
 const validGroups = (raw: string) =>
   groupList(raw)
@@ -45,9 +42,9 @@ const validGroups = (raw: string) =>
     .map((g) => g.normalized);
 
 /**
- * A line per ticked role or department, keyed by what it is about: a role
- * is a line of its own ("Староста групи ІП-55"), a department the start of
- * one the student finishes ("У департаменті «Мерч»:", put in with HINT).
+ * A line per ticked role or department ("Староста групи ІП-55", "Член
+ * департаменту «Мерч»"), keyed by what it is about. They state the fact:
+ * the heads know what each member did and score it themselves.
  */
 export function rolePrompts(roles: RolesValue, ownGroup: string): Prompts {
   const own = validGroups(ownGroup)[0];
@@ -61,21 +58,16 @@ export function rolePrompts(roles: RolesValue, ownGroup: string): Prompts {
   }
   if (roles.on.council) {
     for (const name of roles.council) {
-      const other = roles.other.trim();
-      const department = name === 'Інше' ? other : name;
-      prompts.set(`council:${name}`, department ? `У департаменті «${department}»:` : 'У Студраді:');
+      prompts.set(`council:${name}`, `Член департаменту «${name}»`);
     }
   }
   return prompts;
 }
 
-const asksWhat = (key: string) => key.startsWith('council:');
-
 /**
  * The reasoning after the ticks or groups changed: a new line goes at the
- * end (a department's with HINT), a changed one is rewritten in place keeping
- * what follows it, and the line of something unticked goes away while nothing
- * is written there.
+ * end, a changed one is rewritten in place keeping what follows it, and the
+ * line of something unticked goes away while nothing is written after it.
  */
 export function syncPrompts(reason: string, before: Prompts, after: Prompts): string {
   const lines = reason ? reason.split('\n') : [];
@@ -86,29 +78,16 @@ export function syncPrompts(reason: string, before: Prompts, after: Prompts): st
     const next = after.get(key);
     if (next === undefined) {
       const rest = lines[i].slice(old.length).trim();
-      if (!rest || rest === HINT) lines.splice(i, 1);
+      if (!rest) lines.splice(i, 1);
     } else if (next !== old) {
       lines[i] = next + lines[i].slice(old.length);
     }
   }
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
   for (const [key, prompt] of after) {
-    if (!before.has(key) && at(prompt) < 0) lines.push(asksWhat(key) ? `${prompt} ${HINT}` : prompt);
+    if (!before.has(key) && at(prompt) < 0) lines.push(prompt);
   }
   return lines.join('\n');
-}
-
-/** A department's line left as it came, or with nothing after it. */
-function unfinishedLine(reason: string, prompts: Prompts): string | undefined {
-  const lines = reason.split('\n');
-  const asked = [...prompts].filter(([key]) => asksWhat(key)).map(([, prompt]) => prompt);
-  return asked.find((prompt) =>
-    lines.some((line) => {
-      if (!line.startsWith(prompt)) return false;
-      const rest = line.slice(prompt.length).trim();
-      return !rest || rest.includes(HINT);
-    }),
-  );
 }
 
 function rolesProblems(roles: RolesValue): RoleErrors {
@@ -119,9 +98,6 @@ function rolesProblems(roles: RolesValue): RoleErrors {
     if (problem) found.curator = problem;
   }
   if (roles.on.council && !roles.council.length) found.council = 'Обери хоча б один департамент';
-  if (roles.on.council && roles.council.includes('Інше') && !roles.other.trim()) {
-    found.councilOther = 'Напиши, який саме департамент';
-  }
   return found;
 }
 
@@ -138,7 +114,6 @@ function rolesPayload(roles: RolesValue, ownGroup: string): BonusRoles {
   }
   if (roles.on.council) {
     payload.council = roles.council;
-    if (roles.council.includes('Інше')) payload.councilOther = roles.other.trim();
   }
   return payload;
 }
@@ -168,9 +143,7 @@ export function BonusForm() {
     if (groupError) found.group = groupError;
     if (!USERNAME.test(cleanTag(tag))) found.telegramTag = 'Тег у форматі @username';
     if (!points) found.points = 'Обери кількість балів';
-    const unfinished = unfinishedLine(reason, rolePrompts(roles, group));
     if (!reason.trim()) found.reason = 'Розкажи, за що ти претендуєш на бали';
-    else if (unfinished) found.reason = `Заміни ${HINT} на те, що ти робив (${unfinished.slice(0, -1)})`;
     const roleErrors = rolesProblems(roles);
     if (Object.keys(roleErrors).length) found.roles = roleErrors;
     return found;

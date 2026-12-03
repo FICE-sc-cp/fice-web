@@ -6,7 +6,7 @@ export const MAX_POINTS = 20;
 export const MAX_FILES = 10;
 
 /** Student council departments a member picks (the server checks the same list). */
-export const COUNCIL_DEPARTMENTS = ['Проєктний', 'Медіа', 'Мерч', 'ДЯО', 'Партнерка', 'Абітка', 'Інше'];
+export const COUNCIL_DEPARTMENTS = ['Проєктний', 'Медіа', 'Мерч', 'ДЯО', 'Партнерка', 'Абітка'];
 
 /** The groups a starosta, deputy or curator is of; a council member's departments. */
 export interface BonusRoles {
@@ -14,6 +14,7 @@ export interface BonusRoles {
   deputy?: string;
   curator?: string;
   council?: string[];
+  /** «Інше» with its name: only in applications sent before the list lost it. */
   councilOther?: string;
 }
 

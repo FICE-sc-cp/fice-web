@@ -5,21 +5,19 @@ import { parseKpiGroup } from '@/lib/kpi-groups';
 import { cn } from '@/lib/utils';
 
 export type RoleKey = 'starosta' | 'deputy' | 'curator' | 'council';
-export type RoleErrors = Partial<Record<'curator' | 'council' | 'councilOther', string>>;
+export type RoleErrors = Partial<Record<'curator' | 'council', string>>;
 
 /** A starosta's or deputy's group is the student's own; only a curator names one. */
 export interface RolesValue {
   on: Record<RoleKey, boolean>;
   curator: string;
   council: string[];
-  other: string;
 }
 
 export const NO_ROLES: RolesValue = {
   on: { starosta: false, deputy: false, curator: false, council: false },
   curator: '',
   council: [],
-  other: '',
 };
 
 const ROLES: { key: RoleKey; title: string }[] = [
@@ -149,20 +147,6 @@ export function RolesField({
             })}
           </div>
           {errors.council && <span className="text-xs font-medium text-brand-red">{errors.council}</span>}
-          {value.council.includes('Інше') && (
-            <div className="flex flex-col gap-1 sm:max-w-sm">
-              <input
-                aria-label="Який департамент"
-                placeholder="Який саме?"
-                value={value.other}
-                maxLength={100}
-                onChange={(e) => onChange({ ...value, other: e.target.value })}
-                aria-invalid={errors.councilOther ? true : undefined}
-                className={cn(small, errors.councilOther ? 'border-brand-red' : 'border-border')}
-              />
-              {errors.councilOther && <span className="text-xs font-medium text-brand-red">{errors.councilOther}</span>}
-            </div>
-          )}
         </div>
       )}
     </div>
