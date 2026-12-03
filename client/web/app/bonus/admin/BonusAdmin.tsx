@@ -3,9 +3,18 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { TelegramLogin, type WidgetUser } from '@/components/ui/TelegramLogin';
 import { ApiError } from '@/lib/api';
-import { bonusAdminApi, points, type BonusAdminApi, type BonusAdminEntry, type BonusEntry } from '@/lib/bonus';
+import {
+  DEPARTMENT_SLUG,
+  bonusAdminApi,
+  departmentName,
+  points,
+  type BonusAdminApi,
+  type BonusAdminEntry,
+  type BonusEntry,
+} from '@/lib/bonus';
 import { devQuery, errorText, loginString, saveLogin, savedLogin } from '@/lib/shari';
 import { cn } from '@/lib/utils';
+import { DeptCabinet } from './DeptCabinet';
 import { PointsList } from './PointsList';
 import { Review } from './Review';
 import { Segmented, SmallButton, fieldClass } from './ui';
@@ -24,6 +33,8 @@ export function BonusAdmin() {
 
   const [me, setMe] = useState<string | null>(null);
   const [isPresidium, setIsPresidium] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(true);
+  const [departments, setDepartments] = useState<string[]>([]);
   const [admins, setAdmins] = useState<BonusAdminEntry[]>([]);
   const [open, setOpen] = useState(true);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
@@ -39,6 +50,8 @@ export function BonusAdmin() {
         (view) => {
           setMe(view.me);
           setIsPresidium(view.isPresidium);
+          setIsAdmin(view.isAdmin);
+          setDepartments(view.departments);
           setAdmins(view.admins);
           setOpen(view.open);
           setSheetUrl(view.sheetUrl);
@@ -123,6 +136,29 @@ export function BonusAdmin() {
     ) : (
       <div className="flex justify-center py-24">
         <div className="size-9 animate-spin rounded-full border-[3px] border-brand-green border-t-transparent" />
+      </div>
+    );
+  }
+
+  // A department head: only the scoring of their department.
+  if (!isAdmin) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <SmallButton tone="ghost" disabled={busy} onClick={() => run(load)}>
+            ↻ Оновити
+          </SmallButton>
+          <span className="ml-1 hidden text-sm text-subtle sm:inline">{me}</span>
+          <SmallButton tone="ghost" onClick={logout}>
+            Вийти
+          </SmallButton>
+        </div>
+        {error && (
+          <p role="alert" className="rounded-xl border border-brand-red/40 bg-brand-red/10 px-4 py-3 text-sm font-semibold text-brand-red">
+            {error}
+          </p>
+        )}
+        <DeptCabinet api={api} items={items} departments={departments} put={put} />
       </div>
     );
   }
@@ -276,6 +312,7 @@ function Access({
   onChange: (admins: BonusAdminEntry[]) => void;
 }) {
   const [tag, setTag] = useState('');
+  const [department, setDepartment] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -297,14 +334,27 @@ function Access({
     <Card className="max-w-3xl">
       <h2 className="text-2xl font-extrabold tracking-tight">Доступ</h2>
       <p className="mt-2 text-muted">
-        Президія має доступ завжди. Тут його можна дати ще комусь, не додаючи в президію: людина бачить і
-        змінює все те саме, крім цього списку.
+        Президія має доступ завжди, а голови департаментів (з @тегом в адмінці сайту) заходять самі й оцінюють
+        свій департамент. Тут можна дати повний доступ ще комусь (людина бачить і змінює все те саме, крім цього
+        списку) або додати заступника голови, щоб він оцінював один департамент.
       </p>
+      <div className="mt-5">
+        <Segmented
+          label="Який доступ"
+          size="sm"
+          value={department}
+          onChange={setDepartment}
+          items={[
+            { id: '', label: 'Повний доступ' },
+            ...Object.entries(DEPARTMENT_SLUG).map(([name, slug]) => ({ id: slug, label: name })),
+          ]}
+        />
+      </div>
       <form
-        className="mt-5 flex flex-wrap items-center gap-3"
+        className="mt-3 flex flex-wrap items-center gap-3"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (await run(() => api.addAdmin(tag))) setTag('');
+          if (await run(() => api.addAdmin(tag, department || undefined))) setTag('');
         }}
       >
         <input
@@ -329,7 +379,10 @@ function Access({
             <li key={a.telegramTag} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               <div className="min-w-[12rem] flex-1">
                 <div className="font-bold">{a.telegramTag}</div>
-                <div className="text-sm text-subtle">додали: {a.addedBy}</div>
+                <div className="text-sm text-subtle">
+                  {a.departmentSlug ? `оцінює «${departmentName(a.departmentSlug)}» · ` : 'повний доступ · '}
+                  додали: {a.addedBy}
+                </div>
               </div>
               <span
                 className={cn(

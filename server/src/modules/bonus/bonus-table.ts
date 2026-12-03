@@ -29,6 +29,67 @@ export interface BonusRoles {
   councilOther?: string;
 }
 
+/** The form's department names and the site's department slugs. */
+export const DEPARTMENT_SLUG: Record<string, string> = {
+  Проєктний: 'projects',
+  Медіа: 'media',
+  Мерч: 'merch',
+  ДЯО: 'education',
+  Партнерка: 'partnerships',
+  Абітка: 'applicants',
+};
+
+export const MAX_TOTAL = 20;
+const ROLE_PARTS = {
+  starosta: { label: 'Староста', max: 7 },
+  deputy: { label: 'Заступник старости', max: 5 },
+  curator: { label: 'Куратор', max: 10 },
+} as const;
+
+export interface ScorePart {
+  part: string;
+  label: string;
+  max: number;
+}
+
+/**
+ * What an application is scored on: its roles (by the presidium), each
+ * council department it ticked (by that department's head, part
+ * dept:<slug>) and "other" help (by the presidium) that anyone can have.
+ */
+export function partsOf(raw: unknown): ScorePart[] {
+  const roles = (raw ?? {}) as BonusRoles;
+  const parts: ScorePart[] = [];
+  for (const key of ['starosta', 'deputy', 'curator'] as const) {
+    if (roles[key]) parts.push({ part: key, ...ROLE_PARTS[key] });
+  }
+  for (const name of roles.council ?? []) {
+    const slug = DEPARTMENT_SLUG[name];
+    if (slug) {
+      parts.push({ part: `dept:${slug}`, label: name, max: MAX_TOTAL });
+    }
+  }
+  parts.push({ part: 'other', label: 'Інша допомога', max: MAX_TOTAL });
+  return parts;
+}
+
+export const totalOf = (scores: { points: number }[]) =>
+  Math.min(
+    MAX_TOTAL,
+    scores.reduce((sum, s) => sum + s.points, 0),
+  );
+
+/** "Староста 5 · Куратор 10 · Медіа 5". */
+export function scoresText(
+  raw: unknown,
+  scores: { part: string; points: number }[],
+): string {
+  const labels = new Map(partsOf(raw).map((p) => [p.part, p.label]));
+  return scores
+    .map((s) => `${labels.get(s.part) ?? s.part} ${s.points}`)
+    .join(' · ');
+}
+
 /** "Староста ІП-31 · Куратор ІП-51 · Студрада: Медіа, Інше (Спорт)". */
 export function rolesText(raw: unknown): string {
   const roles = (raw ?? {}) as BonusRoles;
@@ -71,6 +132,7 @@ export const APPLICATION_COLUMNS: [string, number][] = [
   ['Telegram', 140],
   ['Ролі', 220],
   ['Просить', 70],
+  ['Складові', 220],
   ['Обґрунтування', 420],
   ['Файли', 220],
   ['Статус', 110],
@@ -84,7 +146,7 @@ export const APPLICATION_COLUMNS: [string, number][] = [
  * as the Google sheet shows them. Files link to the site.
  */
 export function applicationsTable(
-  rows: BonusApplication[],
+  rows: (BonusApplication & { scores?: { part: string; points: number }[] })[],
   webUrl: string,
 ): BonusCell[][] {
   const site = webUrl.replace(/\/+$/, '');
@@ -102,6 +164,7 @@ export function applicationsTable(
           r.telegramTag ?? '',
           rolesText(r.roles),
           r.requested ?? '',
+          scoresText(r.roles, r.scores ?? []),
           r.reason,
           files.length
             ? {

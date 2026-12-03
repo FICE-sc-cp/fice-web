@@ -390,7 +390,13 @@ Applications for additional points for the council's lists to the dean's office.
   `/shari`) and the people it lets in on the «Доступ» tab, who get everything
   but that list; meant for a computer screen. A new application's reasoning
   and points can be edited before the decision, and the list has quick copy
-  buttons for the full name and the reasoning, for the dean's database. «Заявки» is the review queue: the text
+  buttons for the full name and the reasoning, for the dean's database.
+  Points are scored by parts: the presidium sets the starosta (up to 7),
+  deputy (5), curator (10, prefilled) and other help; each department ticked
+  is scored by its head (the head with a Telegram tag in the site admin, or a
+  deputy the presidium adds for that department on «Доступ»), who sees only
+  their department's applicants. An approved application's points are the
+  sum, at most 20. «Заявки» is the review queue: the text
   and files of each application, the points to confirm, a comment, and a warning
   when the same person applied twice (J / K move through the list). «Список
   балів» holds the confirmed points by group, plus points the presidium adds

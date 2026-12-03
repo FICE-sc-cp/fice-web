@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -20,6 +21,7 @@ import {
   BonusAdminDto,
   BonusSettingsDto,
   DeanStatusDto,
+  ScoreDto,
   SubmitBonusDto,
   UpdateBonusDto,
 } from './bonus.dto';
@@ -78,7 +80,11 @@ export class BonusController {
   @Post('admin/admins')
   @ApiOperation({ summary: 'Let someone outside the presidium in (presidium)' })
   addAdmin(@Req() req: Request, @Body() dto: BonusAdminDto) {
-    return this.bonus.addAdmin(this.user(req), dto.telegramTag);
+    return this.bonus.addAdmin(
+      this.user(req),
+      dto.telegramTag,
+      dto.departmentSlug,
+    );
   }
 
   @Delete('admin/admins/:tag')
@@ -101,6 +107,19 @@ export class BonusController {
     @Body() dto: UpdateBonusDto,
   ) {
     return this.bonus.update(this.user(req), id, dto);
+  }
+
+  @Put('admin/entries/:id/scores/:part')
+  @ApiOperation({
+    summary: 'Set one part of the points (a department head: their department)',
+  })
+  setScore(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('part') part: string,
+    @Body() dto: ScoreDto,
+  ) {
+    return this.bonus.setScore(this.user(req), id, part, dto.points);
   }
 
   @Delete('admin/entries/:id')

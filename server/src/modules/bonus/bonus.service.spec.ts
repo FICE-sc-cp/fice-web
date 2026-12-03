@@ -22,12 +22,22 @@ type Admin = {
   telegramTag: string;
   telegramId: bigint | null;
   addedBy: string;
+  departmentSlug?: string | null;
+};
+type Score = {
+  applicationId: string;
+  part: string;
+  points: number;
+  setBy: string;
 };
 
 function setup(open = true) {
   const rows = new Map<string, BonusApplication>();
   const admins: Admin[] = [];
+  const scores: Score[] = [];
   let n = 0;
+  const withScores = (row?: BonusApplication) =>
+    row && { ...row, scores: scores.filter((x) => x.applicationId === row.id) };
   const prisma = {
     siteSetting: {
       findUnique: () =>
@@ -35,6 +45,40 @@ function setup(open = true) {
     },
     departmentMember: {
       findMany: () => Promise.resolve([{ telegramTag: '@boss' }]),
+    },
+    department: {
+      findMany: () =>
+        Promise.resolve([
+          { slug: 'media', head: { telegramTag: '@media_head' } },
+        ]),
+    },
+    bonusScore: {
+      findMany: ({ where }: { where: { applicationId: string } }) =>
+        Promise.resolve(
+          scores.filter((x) => x.applicationId === where.applicationId),
+        ),
+      deleteMany: ({
+        where,
+      }: {
+        where: { applicationId: string; part: string };
+      }) => {
+        const at = scores.findIndex(
+          (x) =>
+            x.applicationId === where.applicationId && x.part === where.part,
+        );
+        if (at >= 0) scores.splice(at, 1);
+        return Promise.resolve({ count: at >= 0 ? 1 : 0 });
+      },
+      upsert: ({ create }: { create: Score }) => {
+        const found = scores.find(
+          (x) =>
+            x.applicationId === create.applicationId && x.part === create.part,
+        );
+        if (found)
+          Object.assign(found, { points: create.points, setBy: create.setBy });
+        else scores.push({ ...create });
+        return Promise.resolve(create);
+      },
     },
     bonusAdmin: {
       findFirst: ({ where }: { where: { OR: Partial<Admin>[] } }) =>
@@ -86,11 +130,11 @@ function setup(open = true) {
           ...data,
         } as BonusApplication;
         rows.set(row.id, row);
-        return Promise.resolve(row);
+        return Promise.resolve(withScores(row));
       },
-      findMany: () => Promise.resolve([...rows.values()]),
+      findMany: () => Promise.resolve([...rows.values()].map(withScores)),
       findUnique: ({ where }: { where: { id: string } }) =>
-        Promise.resolve(rows.get(where.id) ?? null),
+        Promise.resolve(withScores(rows.get(where.id)) ?? null),
       update: ({
         where,
         data,
@@ -100,7 +144,7 @@ function setup(open = true) {
       }) => {
         const row = { ...rows.get(where.id)!, ...data };
         rows.set(where.id, row);
-        return Promise.resolve(row);
+        return Promise.resolve(withScores(row));
       },
     },
   };
@@ -175,15 +219,13 @@ describe('BonusService', () => {
       roles: {
         curator: 'io-44; іі53, ІО-44',
         deputy: 'іп31',
-        council: ['Мерч', 'Інше'],
-        councilOther: ' Спорт ',
+        council: ['Мерч', 'Медіа'],
       },
     });
     expect(rows.get(id)?.roles).toEqual({
       curator: 'ІО-44, ІІ-53',
       deputy: 'ІП-31',
-      council: ['Мерч', 'Інше'],
-      councilOther: 'Спорт',
+      council: ['Мерч', 'Медіа'],
     });
     for (const roles of [
       { starosta: 'ІП-31', deputy: 'ІП-31' },
@@ -301,6 +343,71 @@ describe('BonusService', () => {
 
     const rejected = await service.update(boss, id, { status: 'REJECTED' });
     expect(rejected).toMatchObject({ points: null, deanStatus: 'PENDING' });
+  });
+
+  it('adds up the parts, at most 20, and follows them once approved', async () => {
+    const { service, rows } = setup();
+    const { id } = await service.submit({
+      ...form,
+      roles: { starosta: 'ІП-31', curator: 'ІП-51', council: ['Медіа'] },
+    });
+    await expect(service.setScore(boss, id, 'starosta', 8)).rejects.toThrow(
+      BadRequestException,
+    ); // starosta: up to 7
+    await expect(service.setScore(boss, id, 'deputy', 1)).rejects.toThrow(
+      BadRequestException,
+    ); // not a deputy
+    await service.setScore(boss, id, 'starosta', 7);
+    await service.setScore(boss, id, 'curator', 10);
+    await service.update(boss, id, { status: 'APPROVED', points: 3 });
+    expect(rows.get(id)?.points).toBe(17); // the sum, not the 3
+
+    await service.setScore(boss, id, 'dept:media', 9);
+    expect(rows.get(id)?.points).toBe(20); // 26, capped
+    await service.update(boss, id, { deanStatus: 'ENTERED' });
+    await expect(service.setScore(boss, id, 'curator', 5)).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it("lets a department head score only their department's members", async () => {
+    const { service, admins } = setup();
+    const head = { telegramId: 7n, username: 'media_head', staffName: 'H' };
+    const media = await service.submit({
+      ...form,
+      roles: { council: ['Медіа'] },
+    });
+    const merch = await service.submit({
+      ...form,
+      roles: { council: ['Мерч'] },
+    });
+    await service.update(boss, media.id, { note: 'для президії' });
+
+    const view = await service.adminView(head);
+    expect(view).toMatchObject({ isAdmin: false, departments: ['media'] });
+    expect(view.items.map((i) => i.id)).toEqual([media.id]);
+    expect(view.items[0].note).toBeNull();
+
+    await service.setScore(head, media.id, 'dept:media', 6);
+    await expect(service.setScore(head, media.id, 'other', 2)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(
+      service.setScore(head, merch.id, 'dept:merch', 2),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.update(head, media.id, { status: 'APPROVED' }),
+    ).rejects.toThrow(ForbiddenException);
+
+    // A deputy head the presidium adds for one department.
+    await service.addAdmin(boss, '@merch_deputy', 'merch');
+    expect(admins[0]).toMatchObject({ departmentSlug: 'merch' });
+    const deputy = { telegramId: 8n, username: 'merch_deputy', staffName: 'D' };
+    await service.setScore(deputy, merch.id, 'dept:merch', 3);
+    await expect(service.adminView(deputy)).resolves.toMatchObject({
+      isAdmin: false,
+      departments: ['merch'],
+    });
   });
 
   it('refuses to delete a student application', async () => {

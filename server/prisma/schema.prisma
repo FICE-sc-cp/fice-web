@@ -1065,14 +1065,33 @@ model BonusApplication {
   reviewedBy  String?         @db.VarChar(120)
   createdAt   DateTime        @default(now())
 
+  scores BonusScore[]
+
   @@index([status])
+}
+
+/// One part of an application's points: a role the presidium scores
+/// (starosta, deputy, curator, other) or a department its head scores
+/// (dept:<slug>). An approved application's points are their sum, at most 20.
+model BonusScore {
+  applicationId String   @db.Uuid
+  part          String   @db.VarChar(40)
+  points        Int
+  setBy         String   @db.VarChar(120)
+  updatedAt     DateTime @default(now()) @updatedAt
+
+  application BonusApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, part])
 }
 
 /// People outside the presidium the presidium let into /bonus/admin, like
 /// ShariAdmin: bound to the Telegram account on first sign-in.
 model BonusAdmin {
-  telegramTag String   @id @db.VarChar(50)
-  telegramId  BigInt?
+  telegramTag    String   @id @db.VarChar(50)
+  telegramId     BigInt?
+  // Set: only scores that department (a deputy head, say); null: everything.
+  departmentSlug String?  @db.VarChar(20)
   addedBy     String   @db.VarChar(120)
   createdAt   DateTime @default(now())
 }

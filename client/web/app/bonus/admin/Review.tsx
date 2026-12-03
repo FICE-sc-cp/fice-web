@@ -5,9 +5,12 @@ import { Lightbox } from '@/components/ui/Lightbox';
 import { mediaUrl } from '@/lib/api';
 import {
   MAX_POINTS,
+  partsOf,
   personKey,
   points,
   roleLabels,
+  totalOf,
+  waitingFor,
   type BonusAdminApi,
   type BonusEntry,
   type BonusStatus,
@@ -143,6 +146,9 @@ export function Review({
                           {e.telegramTag && <span className="truncate">{e.telegramTag}</span>}
                           {e.files.length > 0 && <span>📎 {e.files.length}</span>}
                           {dupes > 0 && <span className="font-bold text-brand-orange">ще {dupes}</span>}
+                          {e.status === 'NEW' && waitingFor(e).length > 0 && (
+                            <span className="text-brand-orange">чекає: {waitingFor(e).join(', ')}</span>
+                          )}
                         </span>
                       </span>
                       <span className="flex shrink-0 flex-col items-end">
@@ -191,7 +197,17 @@ function Detail({
   onSelect: (id: string | null) => void;
   onSaved: (entry: BonusEntry) => void;
 }) {
-  const [pts, setPts] = useState(entry.points ?? entry.requested ?? 1);
+  const parts = partsOf(entry.roles);
+  const scoreOf = (part: string) => entry.scores.find((s) => s.part === part);
+  // A curator gets 10 unless the presidium lowers it (complaints from their group).
+  const [scores, setScores] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      parts.map((p) => [p.part, scoreOf(p.part)?.points.toString() ?? (p.part === 'curator' ? '10' : '')]),
+    ),
+  );
+  const values = parts.map((p) => Number(scores[p.part]) || 0);
+  const invalid = parts.some((p, i) => values[i] < 0 || values[i] > p.max || !Number.isInteger(values[i]));
+  const total = totalOf(values);
   const [note, setNote] = useState(entry.note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -219,7 +235,6 @@ function Detail({
     setError(null);
     try {
       const saved = await api.update(entry.id, draft);
-      if (pts === entry.requested) setPts(saved.requested ?? pts);
       setDraft(null);
       onSaved(saved);
     } catch (err) {
@@ -229,8 +244,25 @@ function Detail({
     }
   };
 
-  const approveLabel =
-    entry.status === 'APPROVED' && pts === entry.points ? 'Зберегти' : `Підтвердити · ${points(pts)}`;
+  /** Sends the parts that changed, then approves (the server sums them). */
+  const approve = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      for (const p of parts) {
+        const raw = scores[p.part].trim();
+        const next = raw === '' ? null : Number(raw);
+        if ((scoreOf(p.part)?.points ?? null) !== next) await api.setScore(entry.id, p.part, next);
+      }
+      onSaved(await api.update(entry.id, { status: 'APPROVED', note }));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approveLabel = `${entry.status === 'APPROVED' ? 'Зберегти' : 'Підтвердити'} · ${points(total)}`;
 
   return (
     <article className="overflow-hidden rounded-[1.75rem] border border-border bg-surface">
@@ -411,25 +443,48 @@ function Detail({
           </p>
         ) : (
           <>
-            <div>
-              <div className="mb-2 text-sm font-bold text-subtle">Скільки балів підтвердити</div>
-              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Бали">
-                {POINTS.map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    role="radio"
-                    aria-checked={pts === n}
-                    onClick={() => setPts(n)}
-                    className={cn(
-                      'size-9 rounded-lg text-sm font-extrabold tabular-nums transition-colors',
-                      pts === n ? 'bg-brand-green text-black' : 'bg-white/[0.06] text-muted hover:bg-white/15 hover:text-fg',
-                      n === entry.requested && pts !== n && 'ring-1 ring-inset ring-white/40',
-                    )}
-                  >
-                    {n}
-                  </button>
-                ))}
+            <div className="flex flex-col gap-2.5">
+              <div className="text-sm font-bold text-subtle">Бали за складовими</div>
+              {parts.map((p) => {
+                const saved = scoreOf(p.part);
+                return (
+                  <label key={p.part} className="flex items-center gap-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold">{p.label}</span>
+                      <span className="block text-xs text-subtle">
+                        {saved
+                          ? `поставив ${saved.setBy}`
+                          : p.part.startsWith('dept:')
+                            ? 'чекає оцінки голови департаменту'
+                            : p.part === 'other'
+                              ? 'допомога без ролі чи департаменту'
+                              : ''}
+                      </span>
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={p.max}
+                      placeholder="—"
+                      value={scores[p.part]}
+                      onChange={(e) => setScores({ ...scores, [p.part]: e.target.value })}
+                      aria-label={p.label}
+                      className={cn(fieldClass, 'w-20 text-center text-base font-bold tabular-nums')}
+                    />
+                    <span className="w-10 text-xs text-subtle">з {p.max}</span>
+                  </label>
+                );
+              })}
+              <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-border pt-3">
+                <span className="font-bold">Разом</span>
+                <span>
+                  <span className="text-2xl font-black tabular-nums">{total}</span>
+                  <span className="text-sm text-subtle">
+                    {' '}
+                    з 20{entry.requested ? ` · просить ${entry.requested}` : ''}
+                  </span>
+                </span>
               </div>
             </div>
             <input
@@ -441,7 +496,7 @@ function Detail({
               className={fieldClass}
             />
             <div className="flex flex-wrap items-center gap-2">
-              <SmallButton tone="green" disabled={busy} onClick={() => save({ status: 'APPROVED', points: pts })}>
+              <SmallButton tone="green" disabled={busy || invalid || !total} onClick={approve}>
                 {approveLabel}
               </SmallButton>
               <SmallButton

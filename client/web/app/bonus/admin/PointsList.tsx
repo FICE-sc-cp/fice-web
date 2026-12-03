@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import {
   MAX_POINTS,
+  partsOf,
   personKey,
   points,
   roleLabels,
@@ -226,6 +227,13 @@ function Reasoning({ entry }: { entry: BonusEntry }) {
     <div className="-mt-1 flex flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-start sm:gap-4">
       <div className="min-w-0 flex-1">
         <RoleTags labels={roles} />
+        {entry.scores.length > 0 && (
+          <p className="mt-2 text-xs font-semibold text-subtle">
+            {entry.scores
+              .map((s) => `${partsOf(entry.roles).find((p) => p.part === s.part)?.label ?? s.part} ${s.points}`)
+              .join(' · ')}
+          </p>
+        )}
         {entry.reason && (
           <p className={`${roles.length ? 'mt-2' : ''} line-clamp-2 whitespace-pre-line break-words text-sm text-muted`}>
             {entry.reason}
@@ -293,7 +301,8 @@ function EditRow({
       className="flex flex-col gap-4 border-t border-dashed border-border bg-bg-soft px-4 py-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void run(async () => onSaved(await api.update(entry.id, locked ? { ...form, points: undefined } : form)));
+        const fixed = locked || entry.scores.length > 0;
+        void run(async () => onSaved(await api.update(entry.id, fixed ? { ...form, points: undefined } : form)));
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_6rem]">
@@ -318,8 +327,14 @@ function EditRow({
             type="number"
             min={1}
             max={MAX_POINTS}
-            disabled={locked}
-            title={locked ? 'Внесено в базу деканату: спершу зніми позначку' : undefined}
+            disabled={locked || entry.scores.length > 0}
+            title={
+              locked
+                ? 'Внесено в базу деканату: спершу зніми позначку'
+                : entry.scores.length
+                  ? 'Сума складових: змінюй їх у заявці'
+                  : undefined
+            }
             value={form.points}
             onChange={(e) => set({ points: Math.min(MAX_POINTS, Math.max(1, Number(e.target.value) || 1)) })}
           />

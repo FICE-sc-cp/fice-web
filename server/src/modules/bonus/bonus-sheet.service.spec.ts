@@ -118,10 +118,10 @@ describe('BonusSheetService', () => {
     expect(text(1, 1)).toBe('Коваль Марія Петрівна');
     expect(text(2, 4)).toBe('Староста ІП-31 · Студрада: Медіа, Інше (Спорт)');
     expect(text(2, 5)).toBe(5);
-    expect(text(2, 9)).toBe(4);
-    expect(text(2, 10)).toBe('внесено');
-    expect(written[2].values[10].userEnteredFormat).toBeDefined(); // painted
-    expect(written[2].values[7].textFormatRuns?.[0].format.link?.uri).toBe(
+    expect(text(2, 10)).toBe(4);
+    expect(text(2, 11)).toBe('внесено');
+    expect(written[2].values[11].userEnteredFormat).toBeDefined(); // painted
+    expect(written[2].values[8].textFormatRuns?.[0].format.link?.uri).toBe(
       'https://site/uploads/a.pdf',
     );
     expect(requests.some((r) => r.appendDimension?.dimension === 'ROWS')).toBe(

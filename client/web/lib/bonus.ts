@@ -30,6 +30,52 @@ export function roleLabels(roles: BonusRoles | null | undefined): string[] {
   ].filter((label): label is string => !!label);
 }
 
+/** The form's department names and the site's department slugs (the server keeps the same). */
+export const DEPARTMENT_SLUG: Record<string, string> = {
+  Проєктний: 'projects',
+  Медіа: 'media',
+  Мерч: 'merch',
+  ДЯО: 'education',
+  Партнерка: 'partnerships',
+  Абітка: 'applicants',
+};
+export const departmentName = (slug: string) =>
+  Object.keys(DEPARTMENT_SLUG).find((name) => DEPARTMENT_SLUG[name] === slug) ?? slug;
+
+export const MAX_TOTAL = 20;
+
+export interface ScorePart {
+  part: string;
+  label: string;
+  max: number;
+}
+
+/**
+ * What an application is scored on (as the server counts it): its roles by
+ * the presidium, each ticked department by its head, and "other" help.
+ */
+export function partsOf(roles: BonusRoles | null | undefined): ScorePart[] {
+  const r = roles ?? {};
+  const parts: ScorePart[] = [];
+  if (r.starosta) parts.push({ part: 'starosta', label: 'Староста', max: 7 });
+  if (r.deputy) parts.push({ part: 'deputy', label: 'Заступник старости', max: 5 });
+  if (r.curator) parts.push({ part: 'curator', label: 'Куратор', max: 10 });
+  for (const name of r.council ?? []) {
+    const slug = DEPARTMENT_SLUG[name];
+    if (slug) parts.push({ part: `dept:${slug}`, label: `Департамент «${name}»`, max: MAX_TOTAL });
+  }
+  parts.push({ part: 'other', label: 'Інша допомога', max: MAX_TOTAL });
+  return parts;
+}
+
+export const totalOf = (points: number[]) => Math.min(MAX_TOTAL, points.reduce((a, b) => a + b, 0));
+
+/** Department parts nobody has scored yet: "Медіа, Мерч". */
+export const waitingFor = (entry: Pick<BonusEntry, 'roles' | 'scores'>) =>
+  partsOf(entry.roles)
+    .filter((p) => p.part.startsWith('dept:') && !entry.scores.some((s) => s.part === p.part))
+    .map((p) => departmentName(p.part.slice(5)));
+
 export type BonusStatus = 'NEW' | 'APPROVED' | 'REJECTED';
 export type DeanStatus = 'PENDING' | 'ENTERED' | 'PROBLEM';
 
@@ -53,6 +99,8 @@ export interface BonusEntry {
   reason: string;
   files: AnswerFile[];
   roles: BonusRoles;
+  /** Points per part (see partsOf); an approved application's points are their sum. */
+  scores: { part: string; points: number; setBy: string }[];
   status: BonusStatus;
   points: number | null;
   note: string | null;
@@ -67,11 +115,17 @@ export interface BonusAdminEntry {
   telegramTag: string;
   signedIn: boolean;
   addedBy: string;
+  /** Set: they only score this department. */
+  departmentSlug: string | null;
 }
 
 export interface BonusAdminView {
   me: string;
+  /** Everything; false: a department head who only scores their departments. */
+  isAdmin: boolean;
   isPresidium: boolean;
+  /** Slugs of the departments this person scores. */
+  departments: string[];
   /** People the presidium let in; empty for everyone else. */
   admins: BonusAdminEntry[];
   open: boolean;
@@ -118,7 +172,10 @@ export function bonusAdminApi(login: string, dev = '') {
     add: (entry: NewEntry) => call<BonusEntry>('POST', '/entries', entry),
     update: (id: string, patch: EntryPatch) => call<BonusEntry>('PATCH', `/entries/${id}`, patch),
     remove: (id: string) => call<{ id: string }>('DELETE', `/entries/${id}`),
-    addAdmin: (telegramTag: string) => call<BonusAdminEntry[]>('POST', '/admins', { telegramTag }),
+    addAdmin: (telegramTag: string, departmentSlug?: string) =>
+      call<BonusAdminEntry[]>('POST', '/admins', { telegramTag, departmentSlug }),
+    setScore: (id: string, part: string, points: number | null) =>
+      call<BonusEntry>('PUT', `/entries/${id}/scores/${encodeURIComponent(part)}`, { points }),
     removeAdmin: (telegramTag: string) =>
       call<BonusAdminEntry[]>('DELETE', `/admins/${encodeURIComponent(telegramTag)}`),
     setDean: (ids: string[], deanStatus: DeanStatus) =>

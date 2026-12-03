@@ -1,4 +1,5 @@
 import { BonusDeanStatus, BonusStatus } from '@prisma/client';
+import { DEPARTMENT_SLUGS } from '../../config/department-pages';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -32,7 +33,7 @@ export class BonusFileDto {
   name?: string;
 }
 
-/** Student council departments a member picks; «Інше» comes with its name. */
+/** Student council departments a member picks (see DEPARTMENT_SLUG). */
 export const COUNCIL_DEPARTMENTS = [
   'Проєктний',
   'Медіа',
@@ -40,7 +41,6 @@ export const COUNCIL_DEPARTMENTS = [
   'ДЯО',
   'Партнерка',
   'Абітка',
-  'Інше',
 ];
 
 /** Each role checked in the form: the group it is about, or the departments. */
@@ -66,11 +66,6 @@ export class BonusRolesDto {
   @ArrayMaxSize(COUNCIL_DEPARTMENTS.length)
   @IsIn(COUNCIL_DEPARTMENTS, { each: true })
   council?: string[];
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  councilOther?: string;
 }
 
 /** Name, group and tag: what a student types and the presidium may correct. */
@@ -199,6 +194,20 @@ export class BonusAdminDto {
   @IsNotEmpty()
   @MaxLength(80)
   telegramTag: string;
+
+  /** Only this department's scores; left out: everything. */
+  @IsOptional()
+  @IsIn(DEPARTMENT_SLUGS)
+  departmentSlug?: string;
+}
+
+/** A part's points; null clears it. */
+export class ScoreDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_POINTS)
+  points?: number | null;
 }
 
 export class BonusSettingsDto {
