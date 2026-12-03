@@ -45,13 +45,13 @@ const validGroups = (raw: string) =>
     .map((g) => g.normalized);
 
 /**
- * The start of a line per ticked role or department ("Староста групи
- * ІП-55:", "У департаменті «Мерч»:"), keyed by what it is about. The line
- * itself goes in with HINT after it.
+ * A line per ticked role or department, keyed by what it is about: a role
+ * is a line of its own ("Староста групи ІП-55"), a department the start of
+ * one the student finishes ("У департаменті «Мерч»:", put in with HINT).
  */
 export function rolePrompts(roles: RolesValue, ownGroup: string): Prompts {
   const own = validGroups(ownGroup)[0];
-  const of = (title: string, group?: string) => `${title}${group ? ` ${group}` : ''}:`;
+  const of = (title: string, group?: string) => `${title}${group ? ` ${group}` : ''}`;
   const prompts: Prompts = new Map();
   if (roles.on.starosta) prompts.set('starosta', of('Староста групи', own));
   if (roles.on.deputy) prompts.set('deputy', of('Заступник старости групи', own));
@@ -69,10 +69,13 @@ export function rolePrompts(roles: RolesValue, ownGroup: string): Prompts {
   return prompts;
 }
 
+const asksWhat = (key: string) => key.startsWith('council:');
+
 /**
- * The reasoning after the ticks or groups changed: a new prompt goes at the
- * end with HINT, a changed one is rewritten in place keeping what follows it,
- * and the line of something unticked goes away while nothing is written there.
+ * The reasoning after the ticks or groups changed: a new line goes at the
+ * end (a department's with HINT), a changed one is rewritten in place keeping
+ * what follows it, and the line of something unticked goes away while nothing
+ * is written there.
  */
 export function syncPrompts(reason: string, before: Prompts, after: Prompts): string {
   const lines = reason ? reason.split('\n') : [];
@@ -90,15 +93,16 @@ export function syncPrompts(reason: string, before: Prompts, after: Prompts): st
   }
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
   for (const [key, prompt] of after) {
-    if (!before.has(key) && at(prompt) < 0) lines.push(`${prompt} ${HINT}`);
+    if (!before.has(key) && at(prompt) < 0) lines.push(asksWhat(key) ? `${prompt} ${HINT}` : prompt);
   }
   return lines.join('\n');
 }
 
-/** A prompt line left as it came, or with nothing after it. */
+/** A department's line left as it came, or with nothing after it. */
 function unfinishedLine(reason: string, prompts: Prompts): string | undefined {
   const lines = reason.split('\n');
-  return [...prompts.values()].find((prompt) =>
+  const asked = [...prompts].filter(([key]) => asksWhat(key)).map(([, prompt]) => prompt);
+  return asked.find((prompt) =>
     lines.some((line) => {
       if (!line.startsWith(prompt)) return false;
       const rest = line.slice(prompt.length).trim();
