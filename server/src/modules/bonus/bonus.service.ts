@@ -29,6 +29,13 @@ import {
   SubmitBonusDto,
   UpdateBonusDto,
 } from './bonus.dto';
+import {
+  APPLICATION_COLUMNS,
+  applicationsTable,
+  BonusCell,
+  DEAN_CELL,
+  TINTS,
+} from './bonus-table';
 
 type User = ResolvedTelegramUser;
 
@@ -36,22 +43,6 @@ const OPEN_KEY = 'bonus_open';
 const FILE_URL = ownUploadUrl(extensionsOf(['IMAGE', 'PDF', 'WORD']));
 const LOCKED =
   'Ці бали вже внесено в базу деканату. Спершу зніми позначку «Внесено».';
-
-const STATUS_TEXT = {
-  NEW: 'нова',
-  APPROVED: 'підтверджено',
-  REJECTED: 'відхилено',
-} as const;
-const KYIV_TIME = new Intl.DateTimeFormat('uk-UA', {
-  dateStyle: 'short',
-  timeStyle: 'short',
-  timeZone: 'Europe/Kyiv',
-});
-const DEAN_TEXT = {
-  PENDING: 'не внесено',
-  ENTERED: 'внесено',
-  PROBLEM: 'проблема',
-} as const;
 
 /** A Ukrainian name word; parts joined by an apostrophe or a hyphen (Мар'яна, Квітка-Основʼяненко). */
 const UA_WORD = /^[А-ЩЬЮЯҐЄІЇа-щьюяґєії]+(?:['’ʼ`-][А-ЩЬЮЯҐЄІЇа-щьюяґєії]+)*$/;
@@ -204,7 +195,17 @@ export class BonusService {
       this.isOpen(),
       this.prisma.bonusApplication.findMany({ orderBy: { createdAt: 'asc' } }),
     ]);
-    return { me, open, items };
+    const sheet = this.config
+      .get<string>('GOOGLE_BONUS_SPREADSHEET_ID')
+      ?.trim();
+    return {
+      me,
+      open,
+      items,
+      sheetUrl: sheet
+        ? `https://docs.google.com/spreadsheets/d/${sheet}/edit`
+        : null,
+    };
   }
 
   async setOpen(user: User, open: boolean) {
@@ -311,6 +312,33 @@ export class BonusService {
     ).replace(/\/$/, '');
 
     const workbook = new ExcelJS.Workbook();
+    /** File links as "name: url" lines; status cells painted like in the Google sheet. */
+    const addRow = (ws: ExcelJS.Worksheet, cells: BonusCell[]) => {
+      const row = ws.addRow(
+        cells.map((cell) =>
+          typeof cell !== 'object'
+            ? cell
+            : 'tint' in cell
+              ? cell.text
+              : cell.links.map((l) => `${l.label}: ${l.uri}`).join('\n'),
+        ),
+      );
+      cells.forEach((cell, i) => {
+        if (typeof cell !== 'object' || !('tint' in cell)) return;
+        const { bg, fg } = TINTS[cell.tint];
+        const target = row.getCell(i + 1);
+        target.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FF' + bg.slice(1).toUpperCase() },
+        };
+        target.font = {
+          bold: true,
+          color: { argb: 'FF' + fg.slice(1).toUpperCase() },
+        };
+      });
+      return row;
+    };
     const sheet = (name: string, columns: [string, number][]) => {
       const ws = workbook.addWorksheet(name);
       ws.columns = columns.map(([header, width]) => ({ header, width }));
@@ -336,44 +364,26 @@ export class BonusService {
           a.fullName.localeCompare(b.fullName, 'uk'),
       )
       .forEach((r) =>
-        list.addRow([
+        addRow(list, [
           r.group,
           r.fullName,
-          r.points,
+          r.points ?? '',
           r.telegramTag ?? '',
           r.addedBy ? `додано ${r.addedBy}` : 'заявка',
-          DEAN_TEXT[r.deanStatus],
+          DEAN_CELL[r.deanStatus],
           r.note ?? '',
         ]),
       );
 
-    const applications = sheet('Заявки', [
-      ['Подано', 18],
-      ['ПІБ', 36],
-      ['Група', 12],
-      ['Telegram', 22],
-      ['Просить', 9],
-      ['Обґрунтування', 80],
-      ['Файли', 60],
-      ['Статус', 14],
-      ['Підтверджено', 13],
-      ['Коментар', 40],
-    ]);
-    for (const r of rows.filter((row) => !row.addedBy)) {
-      const files = r.files as { url: string; name: string }[];
-      const added = applications.addRow([
-        KYIV_TIME.format(r.createdAt),
-        r.fullName,
-        r.group,
-        r.telegramTag ?? '',
-        r.requested,
-        r.reason,
-        files.map((f) => `${f.name}: ${web}${f.url}`).join('\n'),
-        STATUS_TEXT[r.status],
-        r.points,
-        r.note ?? '',
-      ]);
-      added.alignment = { vertical: 'top', wrapText: true };
+    const applications = sheet(
+      'Заявки',
+      APPLICATION_COLUMNS.map(([title, px]) => [title, Math.round(px / 7)]),
+    );
+    for (const cells of applicationsTable(rows, web).slice(1)) {
+      addRow(applications, cells).alignment = {
+        vertical: 'top',
+        wrapText: true,
+      };
     }
 
     return Buffer.from(await workbook.xlsx.writeBuffer());

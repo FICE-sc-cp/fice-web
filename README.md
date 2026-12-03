@@ -190,6 +190,7 @@ is in [`.env.example`](.env.example). When the API runs on the host it reads
 | `MERCH_OWNER_IDS` | no | Ids allowed to run `/bind_admin_chat`, comma-separated; empty means nobody |
 | `GOOGLE_MERCH_SPREADSHEET_ID` | no | Spreadsheet mirrored with merch orders; share it with the service account |
 | `GOOGLE_SHARI_SPREADSHEET_ID` | no | Spreadsheet with teacher names and personal shari links (first tab, every 30 s); keep it private, share it with the service account |
+| `GOOGLE_BONUS_SPREADSHEET_ID` | no | Spreadsheet the additional points applications are mirrored to (first tab, every 30 s); share it with the service account as an editor |
 | `TELEGRAM_CHANNEL_ID` | no | Channel for announcements (bot must be admin) |
 | `PARTNERSHIP_CHAT_ID` | no | Chat for partner applications (`chatId/threadId` for a topic) |
 | `MEDIA_POST_CHAT_ID` | no | Media chat topic (`chatId/threadId`) for `/post`, `/site`, `/queue`; see [Публікації](#публікації) |
@@ -392,6 +393,12 @@ Applications for additional points for the council's lists to the dean's office.
   Points marked as entered are locked until the mark is taken off. The switch
   on top opens or closes the form; Excel has the list and every application
   with links to its files.
+- With `GOOGLE_BONUS_SPREADSHEET_ID` set, students' applications are mirrored
+  into the first tab of that spreadsheet every 30 s (the first pass after a
+  start writes all of them), with status, points and file links; the status
+  and dean's database cells are painted by their value. Rows keep their
+  places, so the team can add its own columns to the right. The «Google
+  Таблиця» button on `/bonus/admin` opens it.
 
 ### Публікації
 

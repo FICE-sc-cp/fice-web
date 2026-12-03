@@ -24,6 +24,7 @@ export function BonusAdmin() {
 
   const [me, setMe] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
+  const [sheetUrl, setSheetUrl] = useState<string | null>(null);
   const [items, setItems] = useState<BonusEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('review');
@@ -36,6 +37,7 @@ export function BonusAdmin() {
         (view) => {
           setMe(view.me);
           setOpen(view.open);
+          setSheetUrl(view.sheetUrl);
           setItems(view.items);
           setError(null);
         },
@@ -157,6 +159,16 @@ export function BonusAdmin() {
           <SmallButton disabled={busy} onClick={() => run(api.exportXlsx)}>
             ⬇ Excel
           </SmallButton>
+          {sheetUrl && (
+            <a
+              href={sheetUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-bold text-fg transition hover:border-white/40"
+            >
+              Google Таблиця ↗
+            </a>
+          )}
           <span className="ml-1 hidden text-sm text-subtle sm:inline">{me}</span>
           <SmallButton tone="ghost" onClick={logout}>
             Вийти

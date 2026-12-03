@@ -7,6 +7,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { BonusApplication } from '@prisma/client';
 import type { BotService } from '../../bot/bot.service';
 import type { PrismaService } from '../../database/prisma.service';
+import * as ExcelJS from 'exceljs';
 import { BonusService } from './bonus.service';
 
 jest.mock('fs', () => ({
@@ -188,6 +189,21 @@ describe('BonusService', () => {
 
     const rejected = await service.update(boss, id, { status: 'REJECTED' });
     expect(rejected).toMatchObject({ points: null, deanStatus: 'PENDING' });
+  });
+
+  it('exports applications with their files as links', async () => {
+    const { service } = setup();
+    await service.submit(form);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(
+      (await service.exportXlsx(boss)) as unknown as ArrayBuffer,
+    );
+    const sheet = workbook.getWorksheet('Заявки')!;
+    expect(sheet.getRow(1).getCell(6).text).toBe('Обґрунтування');
+    expect(sheet.getRow(2).getCell(2).text).toBe('Шевченко Тарас Григорович');
+    expect(sheet.getRow(2).getCell(7).text).toBe(
+      `сертифікат.pdf: https://fice-sc.kpi.ua${FILE}`,
+    );
   });
 
   it('refuses to delete a student application', async () => {

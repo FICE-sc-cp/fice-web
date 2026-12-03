@@ -33,7 +33,7 @@ const PAUSE_AFTER_ERROR_MS = 5 * 60_000;
 const SHEET_EDITOR = 'Google Таблиця';
 // Keeps each batchUpdate far below Google's request size limit.
 const CELLS_PER_CALL = 50_000;
-const FIELDS =
+export const FIELDS =
   'userEnteredValue,userEnteredFormat.textFormat,userEnteredFormat.backgroundColor,textFormatRuns';
 const ABSOLUTE_URL = /^https?:\/\//;
 
@@ -111,7 +111,7 @@ function linksCell({ links }: LinkList) {
   return { userEnteredValue: { stringValue: text }, textFormatRuns: runs };
 }
 
-function cell(value: TableCell, header: boolean) {
+export function cell(value: TableCell, header: boolean) {
   if (typeof value !== 'string') return linksCell(value);
   const link = ABSOLUTE_URL.test(value) ? { uri: value } : undefined;
   // The header paints its own violet: white text must stay readable even on

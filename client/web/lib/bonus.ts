@@ -41,6 +41,8 @@ export interface BonusAdminView {
   me: string;
   open: boolean;
   items: BonusEntry[];
+  /** The Google spreadsheet applications are mirrored to, when one is set up. */
+  sheetUrl: string | null;
 }
 
 export type EntryPatch = Partial<
