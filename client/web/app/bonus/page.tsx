@@ -10,7 +10,7 @@ import { BonusForm } from './BonusForm';
 export const metadata: Metadata = {
   title: { absolute: 'Додаткові бали — Студрада ФІОТ' },
   description:
-    'Заявка на додаткові бали за участь у громадському житті університету чи факультету.',
+    'Заявка на додаткові бали для студентів ФІОТ.',
 };
 
 export default async function BonusPage() {
