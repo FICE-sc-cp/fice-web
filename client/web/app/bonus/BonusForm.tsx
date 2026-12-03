@@ -18,7 +18,7 @@ import {
 } from '@/lib/bonus';
 import { parseKpiGroup } from '@/lib/kpi-groups';
 import { cn } from '@/lib/utils';
-import { NO_ROLES, RolesField, type GroupRole, type RoleErrors, type RolesValue } from './RolesField';
+import { NO_ROLES, RolesField, type RoleErrors, type RolesValue } from './RolesField';
 
 const FILE_QUESTION = { fileKinds: ['IMAGE', 'PDF', 'WORD'], maxFiles: MAX_FILES } as EventQuestion;
 const MAX_REASON = 4000;
@@ -31,14 +31,10 @@ type Errors = Partial<Record<'fullName' | 'group' | 'telegramTag' | 'points' | '
   roles?: RoleErrors;
 };
 
-const GROUP_ROLES: GroupRole[] = ['starosta', 'deputy', 'curator'];
-
 function rolesProblems(roles: RolesValue): RoleErrors {
   const found: RoleErrors = {};
-  for (const key of GROUP_ROLES) {
-    const problem = roles.on[key] && groupProblem(roles.groups[key]);
-    if (problem) found[key] = problem;
-  }
+  const curator = roles.on.curator && groupProblem(roles.curator);
+  if (curator) found.curator = curator;
   if (roles.on.council && !roles.council.length) found.council = 'Обери хоча б один департамент';
   if (roles.on.council && roles.council.includes('Інше') && !roles.other.trim()) {
     found.councilOther = 'Напиши, який саме департамент';
@@ -46,12 +42,13 @@ function rolesProblems(roles: RolesValue): RoleErrors {
   return found;
 }
 
-/** Only what is ticked, as the server takes it. */
-function rolesPayload(roles: RolesValue): BonusRoles {
+/** Only what is ticked, as the server takes it; a starosta's or deputy's group is their own. */
+function rolesPayload(roles: RolesValue, ownGroup: string): BonusRoles {
   const payload: BonusRoles = {};
-  for (const key of GROUP_ROLES) {
-    if (roles.on[key]) payload[key] = parseKpiGroup(roles.groups[key]).normalized;
-  }
+  const own = parseKpiGroup(ownGroup).normalized;
+  if (roles.on.starosta) payload.starosta = own;
+  if (roles.on.deputy) payload.deputy = own;
+  if (roles.on.curator) payload.curator = parseKpiGroup(roles.curator).normalized;
   if (roles.on.council) {
     payload.council = roles.council;
     if (roles.council.includes('Інше')) payload.councilOther = roles.other.trim();
@@ -108,7 +105,7 @@ export function BonusForm() {
         points,
         reason,
         files,
-        roles: rolesPayload(roles),
+        roles: rolesPayload(roles, group),
       });
       setSent(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -134,10 +131,10 @@ export function BonusForm() {
           <dd className="font-semibold">{cleanFullName(fullName)}</dd>
           <dt className="text-subtle">Група</dt>
           <dd className="font-semibold">{parseKpiGroup(group).normalized}</dd>
-          {roleLabels(rolesPayload(roles)).length > 0 && (
+          {roleLabels(rolesPayload(roles, group)).length > 0 && (
             <>
               <dt className="text-subtle">Ролі</dt>
-              <dd className="font-semibold">{roleLabels(rolesPayload(roles)).join(' · ')}</dd>
+              <dd className="font-semibold">{roleLabels(rolesPayload(roles, group)).join(' · ')}</dd>
             </>
           )}
           <dt className="text-subtle">Бали</dt>

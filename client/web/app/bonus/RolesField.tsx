@@ -4,29 +4,29 @@ import { COUNCIL_DEPARTMENTS } from '@/lib/bonus';
 import { parseKpiGroup } from '@/lib/kpi-groups';
 import { cn } from '@/lib/utils';
 
-export type GroupRole = 'starosta' | 'deputy' | 'curator';
-export type RoleKey = GroupRole | 'council';
-export type RoleErrors = Partial<Record<RoleKey | 'councilOther', string>>;
+export type RoleKey = 'starosta' | 'deputy' | 'curator' | 'council';
+export type RoleErrors = Partial<Record<'curator' | 'council' | 'councilOther', string>>;
 
+/** A starosta's or deputy's group is the student's own; only a curator names one. */
 export interface RolesValue {
   on: Record<RoleKey, boolean>;
-  groups: Record<GroupRole, string>;
+  curator: string;
   council: string[];
   other: string;
 }
 
 export const NO_ROLES: RolesValue = {
   on: { starosta: false, deputy: false, curator: false, council: false },
-  groups: { starosta: '', deputy: '', curator: '' },
+  curator: '',
   council: [],
   other: '',
 };
 
-const ROLES: { key: RoleKey; title: string; hint: string }[] = [
-  { key: 'starosta', title: 'Староста', hint: 'Група, де ти староста' },
-  { key: 'deputy', title: 'Заступник старости', hint: 'Група, де ти заступник' },
-  { key: 'curator', title: 'Куратор', hint: 'Група, яку ти куруєш' },
-  { key: 'council', title: 'Член Студради', hint: '' },
+const ROLES: { key: RoleKey; title: string }[] = [
+  { key: 'starosta', title: 'Староста' },
+  { key: 'deputy', title: 'Заступник старости' },
+  { key: 'curator', title: 'Куратор' },
+  { key: 'council', title: 'Член Студради' },
 ];
 const RIVAL: Partial<Record<RoleKey, RoleKey>> = { starosta: 'deputy', deputy: 'starosta' };
 
@@ -49,18 +49,11 @@ export function RolesField({
   value: RolesValue;
   onChange: (value: RolesValue) => void;
   errors: RoleErrors;
-  /** The student's own group, put into a starosta's or deputy's group at once. */
+  /** The student's own group: the one they are starosta or deputy of. */
   ownGroup: string;
 }) {
-  const toggle = (key: RoleKey) => {
-    const on = !value.on[key];
-    const groups = { ...value.groups };
-    if (on && key !== 'council' && key !== 'curator' && !groups[key]) {
-      const own = parseKpiGroup(ownGroup);
-      if (own.valid) groups[key] = own.normalized;
-    }
-    onChange({ ...value, on: { ...value.on, [key]: on }, groups });
-  };
+  const own = parseKpiGroup(ownGroup);
+  const toggle = (key: RoleKey) => onChange({ ...value, on: { ...value.on, [key]: !value.on[key] } });
   const department = (name: string) =>
     onChange({
       ...value,
@@ -69,7 +62,7 @@ export function RolesField({
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {ROLES.map(({ key, title, hint }) => {
+      {ROLES.map(({ key, title }) => {
         const on = value.on[key];
         const rival = RIVAL[key];
         const blocked = !!rival && value.on[rival];
@@ -103,23 +96,25 @@ export function RolesField({
             {blocked && (
               <p className="mt-1.5 pl-9 text-xs text-subtle">Староста і заступник — щось одне</p>
             )}
-            {on && key !== 'council' && (
+            {on && (key === 'starosta' || key === 'deputy') && own.valid && (
+              <p className="mt-1.5 pl-9 text-xs text-subtle">групи {own.normalized}</p>
+            )}
+            {on && key === 'curator' && (
               <div className="mt-3 flex flex-col gap-1 pl-9">
-                <span className="text-xs font-semibold text-subtle">{hint}</span>
                 <input
-                  aria-label={hint}
-                  placeholder={key === 'curator' ? 'Група, яку куруєш' : 'Група'}
-                  value={value.groups[key]}
+                  aria-label="Група, яку ти куруєш"
+                  placeholder="Група, яку куруєш"
+                  value={value.curator}
                   maxLength={20}
-                  onChange={(e) => onChange({ ...value, groups: { ...value.groups, [key]: e.target.value } })}
+                  onChange={(e) => onChange({ ...value, curator: e.target.value })}
                   onBlur={() => {
-                    const parsed = parseKpiGroup(value.groups[key]);
-                    if (parsed.valid) onChange({ ...value, groups: { ...value.groups, [key]: parsed.normalized } });
+                    const parsed = parseKpiGroup(value.curator);
+                    if (parsed.valid) onChange({ ...value, curator: parsed.normalized });
                   }}
-                  aria-invalid={errors[key] ? true : undefined}
-                  className={cn(small, errors[key] ? 'border-brand-red' : 'border-border')}
+                  aria-invalid={errors.curator ? true : undefined}
+                  className={cn(small, errors.curator ? 'border-brand-red' : 'border-border')}
                 />
-                {errors[key] && <span className="text-xs font-medium text-brand-red">{errors[key]}</span>}
+                {errors.curator && <span className="text-xs font-medium text-brand-red">{errors.curator}</span>}
               </div>
             )}
           </div>
