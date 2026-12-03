@@ -73,6 +73,48 @@ export function partsOf(raw: unknown): ScorePart[] {
   return parts;
 }
 
+/** Reasoning lines the form wrote about a role (any version of the form). */
+const ROLE_LINE =
+  /^(Староста групи|Заступник старости групи|Куратор груп|Як староста|Як заступник|Як куратор|Член Студради|У Студраді)/;
+const DEPARTMENT_LINE = /^(?:Член департаменту|У департаменті) «([^»]+)»/;
+
+/**
+ * What a department head sees of an application: only their departments
+ * (no roles, no other departments, not even in the reasoning lines the form
+ * wrote), only their parts' points, and nothing of the request or the
+ * presidium's notes. They score their department on its own.
+ */
+export function forHead<
+  T extends Pick<
+    BonusApplication,
+    'roles' | 'reason' | 'requested' | 'note' | 'reviewedBy'
+  > & { scores: { part: string }[] },
+>(row: T, departments: string[]): T {
+  const mine = (name: string) => departments.includes(DEPARTMENT_SLUG[name]);
+  const council = ((row.roles as BonusRoles).council ?? []).filter(mine);
+  const elsewhere = (line: string) => {
+    const text = line.trim();
+    const department = DEPARTMENT_LINE.exec(text)?.[1];
+    return ROLE_LINE.test(text) || (!!department && !mine(department));
+  };
+  return {
+    ...row,
+    roles: { council },
+    reason: row.reason
+      .split('\n')
+      .filter((line) => !elsewhere(line))
+      .join('\n')
+      .trim(),
+    scores: row.scores.filter(
+      (s) =>
+        s.part.startsWith('dept:') && departments.includes(s.part.slice(5)),
+    ),
+    requested: null,
+    note: null,
+    reviewedBy: null,
+  };
+}
+
 export const totalOf = (scores: { points: number }[]) =>
   Math.min(
     MAX_TOTAL,

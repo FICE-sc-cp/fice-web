@@ -6,13 +6,12 @@ import {
   DEPARTMENT_SLUG,
   MAX_TOTAL,
   departmentName,
-  roleLabels,
   type BonusAdminApi,
   type BonusEntry,
 } from '@/lib/bonus';
 import { errorText } from '@/lib/shari';
 import { cn } from '@/lib/utils';
-import { Linkified, RoleTags, Segmented, SmallButton, fieldClass } from './ui';
+import { Linkified, Segmented, SmallButton, fieldClass } from './ui';
 
 type Filter = 'todo' | 'done' | 'all';
 
@@ -132,9 +131,6 @@ function Card({
                 {entry.telegramTag}
               </a>
             )}
-          </div>
-          <div className="mt-2">
-            <RoleTags labels={roleLabels(entry.roles)} />
           </div>
         </div>
         <div className="flex flex-col gap-2">

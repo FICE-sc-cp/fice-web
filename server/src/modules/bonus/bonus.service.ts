@@ -30,7 +30,13 @@ import {
   SubmitBonusDto,
   UpdateBonusDto,
 } from './bonus.dto';
-import { BonusRoles, DEPARTMENT_SLUG, partsOf, totalOf } from './bonus-table';
+import {
+  BonusRoles,
+  DEPARTMENT_SLUG,
+  forHead,
+  partsOf,
+  totalOf,
+} from './bonus-table';
 
 type User = ResolvedTelegramUser;
 
@@ -339,9 +345,7 @@ export class BonusService {
       departments,
       admins: [],
       open: await this.isOpen(),
-      items: rows
-        .filter(mine)
-        .map((r) => ({ ...r, note: null, reviewedBy: null })),
+      items: rows.filter(mine).map((r) => forHead(r, departments)),
       sheetUrl: null,
     };
   }
@@ -396,7 +400,7 @@ export class BonusService {
       });
     }
     const saved = await this.row(id);
-    return isAdmin ? saved : { ...saved, note: null, reviewedBy: null };
+    return isAdmin ? saved : forHead(saved, departments);
   }
 
   private async adminList() {

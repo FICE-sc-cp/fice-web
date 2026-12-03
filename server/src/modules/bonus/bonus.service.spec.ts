@@ -375,7 +375,9 @@ describe('BonusService', () => {
     const head = { telegramId: 7n, username: 'media_head', staffName: 'H' };
     const media = await service.submit({
       ...form,
-      roles: { council: ['Медіа'] },
+      reason:
+        'Староста групи ІП-31\nЧлен департаменту «Медіа»\nЧлен департаменту «Мерч»\nЗнімав відео',
+      roles: { starosta: 'ІП-31', council: ['Медіа', 'Мерч'] },
     });
     const merch = await service.submit({
       ...form,
@@ -386,7 +388,12 @@ describe('BonusService', () => {
     const view = await service.adminView(head);
     expect(view).toMatchObject({ isAdmin: false, departments: ['media'] });
     expect(view.items.map((i) => i.id)).toEqual([media.id]);
-    expect(view.items[0].note).toBeNull();
+    expect(view.items[0]).toMatchObject({
+      note: null,
+      requested: null,
+      roles: { council: ['Медіа'] }, // not the starosta, not Мерч
+      reason: 'Член департаменту «Медіа»\nЗнімав відео',
+    });
 
     await service.setScore(head, media.id, 'dept:media', 6);
     await expect(service.setScore(head, media.id, 'other', 2)).rejects.toThrow(
