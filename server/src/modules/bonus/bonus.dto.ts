@@ -55,9 +55,10 @@ export class BonusRolesDto {
   @MaxLength(20)
   deputy?: string;
 
+  /** One or more groups, comma-separated. */
   @IsOptional()
   @IsString()
-  @MaxLength(20)
+  @MaxLength(60)
   curator?: string;
 
   @IsOptional()

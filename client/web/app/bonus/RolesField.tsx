@@ -1,6 +1,6 @@
 'use client';
 
-import { COUNCIL_DEPARTMENTS } from '@/lib/bonus';
+import { COUNCIL_DEPARTMENTS, groupList } from '@/lib/bonus';
 import { parseKpiGroup } from '@/lib/kpi-groups';
 import { cn } from '@/lib/utils';
 
@@ -102,14 +102,16 @@ export function RolesField({
             {on && key === 'curator' && (
               <div className="mt-3 flex flex-col gap-1 pl-9">
                 <input
-                  aria-label="Група, яку ти куруєш"
-                  placeholder="Група, яку куруєш"
+                  aria-label="Групи, які ти куруєш"
+                  placeholder="Група, яку куруєш (кілька — через кому)"
                   value={value.curator}
-                  maxLength={20}
+                  maxLength={60}
                   onChange={(e) => onChange({ ...value, curator: e.target.value })}
                   onBlur={() => {
-                    const parsed = parseKpiGroup(value.curator);
-                    if (parsed.valid) onChange({ ...value, curator: parsed.normalized });
+                    const groups = groupList(value.curator).map((g) => parseKpiGroup(g));
+                    if (groups.length && groups.every((g) => g.valid)) {
+                      onChange({ ...value, curator: groups.map((g) => g.normalized).join(', ') });
+                    }
                   }}
                   aria-invalid={errors.curator ? true : undefined}
                   className={cn(small, errors.curator ? 'border-brand-red' : 'border-border')}

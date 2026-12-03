@@ -11,6 +11,7 @@ import {
   bonusApi,
   cleanFullName,
   fullNameProblem,
+  groupList,
   groupProblem,
   points as pointsText,
   roleLabels,
@@ -33,8 +34,11 @@ type Errors = Partial<Record<'fullName' | 'group' | 'telegramTag' | 'points' | '
 
 function rolesProblems(roles: RolesValue): RoleErrors {
   const found: RoleErrors = {};
-  const curator = roles.on.curator && groupProblem(roles.curator);
-  if (curator) found.curator = curator;
+  if (roles.on.curator) {
+    const groups = groupList(roles.curator);
+    const problem = groups.length ? groups.map(groupProblem).find(Boolean) : 'Вкажи групу, яку куруєш';
+    if (problem) found.curator = problem;
+  }
   if (roles.on.council && !roles.council.length) found.council = 'Обери хоча б один департамент';
   if (roles.on.council && roles.council.includes('Інше') && !roles.other.trim()) {
     found.councilOther = 'Напиши, який саме департамент';
@@ -48,7 +52,11 @@ function rolesPayload(roles: RolesValue, ownGroup: string): BonusRoles {
   const own = parseKpiGroup(ownGroup).normalized;
   if (roles.on.starosta) payload.starosta = own;
   if (roles.on.deputy) payload.deputy = own;
-  if (roles.on.curator) payload.curator = parseKpiGroup(roles.curator).normalized;
+  if (roles.on.curator) {
+    payload.curator = groupList(roles.curator)
+      .map((g) => parseKpiGroup(g).normalized)
+      .join(', ');
+  }
   if (roles.on.council) {
     payload.council = roles.council;
     if (roles.council.includes('Інше')) payload.councilOther = roles.other.trim();

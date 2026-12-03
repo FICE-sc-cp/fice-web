@@ -95,8 +95,19 @@ function rolesOf(dto: BonusRolesDto = {}): BonusRoles {
       'Староста і заступник старости не можуть бути обрані одночасно',
     );
   }
-  for (const role of ['starosta', 'deputy', 'curator'] as const) {
+  for (const role of ['starosta', 'deputy'] as const) {
     if (dto[role] !== undefined) roles[role] = groupOf(dto[role]);
+  }
+  if (dto.curator !== undefined) {
+    // A curator may have several groups: "ІО-44, ІІ-53".
+    const groups = dto.curator
+      .split(/[,;]+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (!groups.length) {
+      throw new BadRequestException('Вкажи групу, яку куруєш');
+    }
+    roles.curator = [...new Set(groups.map(groupOf))].join(', ');
   }
   if (dto.council !== undefined) {
     const council = [...new Set(dto.council)];

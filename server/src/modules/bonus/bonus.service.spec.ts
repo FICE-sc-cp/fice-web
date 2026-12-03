@@ -173,12 +173,14 @@ describe('BonusService', () => {
     const { id } = await service.submit({
       ...form,
       roles: {
+        curator: 'io-44; іі53, ІО-44',
         deputy: 'іп31',
         council: ['Мерч', 'Інше'],
         councilOther: ' Спорт ',
       },
     });
     expect(rows.get(id)?.roles).toEqual({
+      curator: 'ІО-44, ІІ-53',
       deputy: 'ІП-31',
       council: ['Мерч', 'Інше'],
       councilOther: 'Спорт',

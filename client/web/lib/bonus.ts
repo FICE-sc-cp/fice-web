@@ -159,6 +159,13 @@ export function fullNameProblem(raw: string): string | null {
   return null;
 }
 
+/** "ІО-44, ІІ-53": the groups a curator names, comma-separated. */
+export const groupList = (raw: string) =>
+  raw
+    .split(/[,;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
 export function groupProblem(raw: string): string | null {
   const parsed = parseKpiGroup(raw);
   if (!parsed.valid) return 'Шифр групи у форматі ІП-31';
