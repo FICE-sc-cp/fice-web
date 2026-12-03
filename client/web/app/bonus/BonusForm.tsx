@@ -32,34 +32,79 @@ type Errors = Partial<Record<'fullName' | 'group' | 'telegramTag' | 'points' | '
   roles?: RoleErrors;
 };
 
-/** A line per ticked role or department that the student finishes with what they did there. */
-export function rolePrompts(roles: RolesValue): string[] {
-  const prompts: string[] = [];
-  if (roles.on.starosta) prompts.push('Як староста групи: ');
-  if (roles.on.deputy) prompts.push('Як заступник старости: ');
-  if (roles.on.curator) prompts.push('Як куратор: ');
+type Prompts = Map<string, string>;
+
+/** What a student replaces with their own words on a prompt line. */
+const HINT = '[опиши коротко, що робив]';
+
+/** The groups typed so far that are FICE groups, normalized. */
+const validGroups = (raw: string) =>
+  groupList(raw)
+    .map((g) => parseKpiGroup(g))
+    .filter((g) => g.valid)
+    .map((g) => g.normalized);
+
+/**
+ * The start of a line per ticked role or department ("Староста групи
+ * ІП-55:", "У департаменті «Мерч»:"), keyed by what it is about. The line
+ * itself goes in with HINT after it.
+ */
+export function rolePrompts(roles: RolesValue, ownGroup: string): Prompts {
+  const own = validGroups(ownGroup)[0];
+  const of = (title: string, group?: string) => `${title}${group ? ` ${group}` : ''}:`;
+  const prompts: Prompts = new Map();
+  if (roles.on.starosta) prompts.set('starosta', of('Староста групи', own));
+  if (roles.on.deputy) prompts.set('deputy', of('Заступник старости групи', own));
+  if (roles.on.curator) {
+    const groups = validGroups(roles.curator);
+    prompts.set('curator', of(groups.length > 1 ? 'Куратор груп' : 'Куратор групи', groups.join(', ')));
+  }
   if (roles.on.council) {
     for (const name of roles.council) {
-      prompts.push(name === 'Інше' ? 'У Студраді: ' : `У департаменті «${name}»: `);
+      const other = roles.other.trim();
+      const department = name === 'Інше' ? other : name;
+      prompts.set(`council:${name}`, department ? `У департаменті «${department}»:` : 'У Студраді:');
     }
   }
   return prompts;
 }
 
 /**
- * The reasoning after the ticks changed: new prompts go at the end, prompts
- * of what was unticked go away while nothing is written after them.
+ * The reasoning after the ticks or groups changed: a new prompt goes at the
+ * end with HINT, a changed one is rewritten in place keeping what follows it,
+ * and the line of something unticked goes away while nothing is written there.
  */
-export function syncPrompts(reason: string, before: string[], after: string[]): string {
-  const untouched = (line: string, prompt: string) => line.trim() === prompt.trim();
-  let lines = reason ? reason.split('\n') : [];
-  const gone = before.filter((prompt) => !after.includes(prompt));
-  lines = lines.filter((line) => !gone.some((prompt) => untouched(line, prompt)));
-  const added = after.filter(
-    (prompt) => !before.includes(prompt) && !lines.some((line) => line.startsWith(prompt.trim())),
-  );
+export function syncPrompts(reason: string, before: Prompts, after: Prompts): string {
+  const lines = reason ? reason.split('\n') : [];
+  const at = (prompt: string) => lines.findIndex((line) => line.startsWith(prompt));
+  for (const [key, old] of before) {
+    const i = at(old);
+    if (i < 0) continue;
+    const next = after.get(key);
+    if (next === undefined) {
+      const rest = lines[i].slice(old.length).trim();
+      if (!rest || rest === HINT) lines.splice(i, 1);
+    } else if (next !== old) {
+      lines[i] = next + lines[i].slice(old.length);
+    }
+  }
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  return [...lines, ...added].join('\n');
+  for (const [key, prompt] of after) {
+    if (!before.has(key) && at(prompt) < 0) lines.push(`${prompt} ${HINT}`);
+  }
+  return lines.join('\n');
+}
+
+/** A prompt line left as it came, or with nothing after it. */
+function unfinishedLine(reason: string, prompts: Prompts): string | undefined {
+  const lines = reason.split('\n');
+  return [...prompts.values()].find((prompt) =>
+    lines.some((line) => {
+      if (!line.startsWith(prompt)) return false;
+      const rest = line.slice(prompt.length).trim();
+      return !rest || rest.includes(HINT);
+    }),
+  );
 }
 
 function rolesProblems(roles: RolesValue): RoleErrors {
@@ -119,11 +164,9 @@ export function BonusForm() {
     if (groupError) found.group = groupError;
     if (!USERNAME.test(cleanTag(tag))) found.telegramTag = 'Тег у форматі @username';
     if (!points) found.points = 'Обери кількість балів';
-    const unfinished = rolePrompts(roles).find((prompt) =>
-      reason.split('\n').some((line) => line.trim() === prompt.trim()),
-    );
+    const unfinished = unfinishedLine(reason, rolePrompts(roles, group));
     if (!reason.trim()) found.reason = 'Розкажи, за що ти претендуєш на бали';
-    else if (unfinished) found.reason = `Допиши, що ти робив: «${unfinished.trim()}»`;
+    else if (unfinished) found.reason = `Заміни ${HINT} на те, що ти робив (${unfinished.slice(0, -1)})`;
     const roleErrors = rolesProblems(roles);
     if (Object.keys(roleErrors).length) found.roles = roleErrors;
     return found;
@@ -224,7 +267,9 @@ export function BonusForm() {
             placeholder="ІП-31"
             value={group}
             onChange={(e) => {
-              setGroup(e.target.value);
+              const next = e.target.value;
+              setReason((text) => syncPrompts(text, rolePrompts(roles, group), rolePrompts(roles, next)));
+              setGroup(next);
               clear('group');
             }}
             onBlur={() => {
@@ -279,7 +324,7 @@ export function BonusForm() {
           ownGroup={group}
           errors={errors.roles ?? {}}
           onChange={(next) => {
-            setReason((text) => syncPrompts(text, rolePrompts(roles), rolePrompts(next)));
+            setReason((text) => syncPrompts(text, rolePrompts(roles, group), rolePrompts(next, group)));
             setRoles(next);
             if (errors.roles) setErrors((found) => ({ ...found, roles: undefined }));
           }}
