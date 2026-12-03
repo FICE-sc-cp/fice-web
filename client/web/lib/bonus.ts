@@ -70,6 +70,28 @@ export function partsOf(roles: BonusRoles | null | undefined): ScorePart[] {
 
 export const totalOf = (points: number[]) => Math.min(MAX_TOTAL, points.reduce((a, b) => a + b, 0));
 
+/**
+ * What the presidium writes into the dean's database: the facts behind the
+ * parts that got points ("Староста групи ІК-32; член департаменту «Медіа»").
+ */
+export function justification(roles: BonusRoles | null | undefined, scores: { part: string; points: number }[]): string {
+  const r = roles ?? {};
+  const fact = (part: string) => {
+    if (part === 'starosta') return `староста групи ${r.starosta ?? ''}`.trim();
+    if (part === 'deputy') return `заступник старости групи ${r.deputy ?? ''}`.trim();
+    if (part === 'curator') return `куратор ${(r.curator ?? '').includes(',') ? 'груп' : 'групи'} ${r.curator ?? ''}`.trim();
+    if (part.startsWith('dept:')) return `член департаменту «${departmentName(part.slice(5))}»`;
+    return 'допомога Студраді';
+  };
+  const order = partsOf(r).map((p) => p.part);
+  const text = scores
+    .filter((s) => s.points > 0)
+    .sort((a, b) => order.indexOf(a.part) - order.indexOf(b.part))
+    .map((s) => fact(s.part))
+    .join('; ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** Department parts nobody has scored yet: "Медіа, Мерч". */
 export const waitingFor = (entry: Pick<BonusEntry, 'roles' | 'scores'>) =>
   partsOf(entry.roles)

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import {
   MAX_POINTS,
+  justification,
   partsOf,
   personKey,
   points,
@@ -223,6 +224,8 @@ export function PointsList({
 /** Roles and the reasoning under a row, with quick copies for the dean's database. */
 function Reasoning({ entry }: { entry: BonusEntry }) {
   const roles = roleLabels(entry.roles);
+  // Scored by parts: the facts behind them are what goes to the dean's database.
+  const facts = justification(entry.roles, entry.scores);
   return (
     <div className="-mt-1 flex flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-start sm:gap-4">
       <div className="min-w-0 flex-1">
@@ -234,15 +237,16 @@ function Reasoning({ entry }: { entry: BonusEntry }) {
               .join(' · ')}
           </p>
         )}
+        {facts && <p className="mt-2 text-sm font-semibold">{facts}</p>}
         {entry.reason && (
-          <p className={`${roles.length ? 'mt-2' : ''} line-clamp-2 whitespace-pre-line break-words text-sm text-muted`}>
+          <p className={`${roles.length || facts ? 'mt-1.5' : ''} line-clamp-2 whitespace-pre-line break-words text-sm text-muted`}>
             {entry.reason}
           </p>
         )}
       </div>
       <div className="flex shrink-0 gap-2">
         <CopyButton text={entry.fullName} label="ПІБ" />
-        {entry.reason && <CopyButton text={entry.reason} label="Обґрунтування" />}
+        {(facts || entry.reason) && <CopyButton text={facts || entry.reason} label="Обґрунтування" />}
       </div>
     </div>
   );

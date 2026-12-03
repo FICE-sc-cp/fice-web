@@ -8,6 +8,7 @@ import {
   partsOf,
   personKey,
   points,
+  justification,
   roleLabels,
   totalOf,
   waitingFor,
@@ -486,6 +487,20 @@ function Detail({
                   </span>
                 </span>
               </div>
+              {total > 0 && (
+                <div className="rounded-xl border border-border bg-surface px-3.5 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-bold text-subtle">Обґрунтування для кампусу</span>
+                    <CopyButton
+                      text={justification(entry.roles, parts.map((p, i) => ({ part: p.part, points: values[i] })))}
+                      label="Копіювати"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-sm">
+                    {justification(entry.roles, parts.map((p, i) => ({ part: p.part, points: values[i] })))}
+                  </p>
+                </div>
+              )}
             </div>
             <input
               value={note}
