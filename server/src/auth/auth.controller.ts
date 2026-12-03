@@ -8,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { validate } from '@tma.js/init-data-node';
 import { BotService } from '../bot/bot.service';
-import { extractTelegramUser } from './init-data.util';
+import { extractTelegramUser, initDataRejected } from './init-data.util';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -36,8 +36,8 @@ export class AuthController {
 
     try {
       validate(initData, token);
-    } catch {
-      throw new UnauthorizedException('Invalid Telegram init data');
+    } catch (err) {
+      throw initDataRejected(err, 'Invalid Telegram init data');
     }
 
     const user = extractTelegramUser(initData);

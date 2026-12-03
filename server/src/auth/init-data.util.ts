@@ -2,6 +2,23 @@ import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { validate } from '@tma.js/init-data-node';
 
+/**
+ * Init data is accepted for a day after Telegram issues it, and a mini app
+ * kept open (minimized on a phone, a window on desktop) keeps its first one.
+ * Such a stale one gets this message rather than "invalid": reopening helps.
+ */
+export const STALE_INIT_DATA =
+  'Мініапка відкрита понад добу: закрий її й відкрий знову';
+
+/** The 401 for init data that failed validate(): stale, or `invalid`. */
+export function initDataRejected(
+  err: unknown,
+  invalid: string,
+): UnauthorizedException {
+  const stale = err instanceof Error && err.name === 'ExpiredError';
+  return new UnauthorizedException(stale ? STALE_INIT_DATA : invalid);
+}
+
 export interface TelegramUser {
   id: number;
   username?: string;
@@ -77,16 +94,18 @@ export function resolveValidatedTelegramUser(
     .filter((token): token is string => !!token);
 
   if (tokens.length) {
+    let failure: unknown;
     const isValid = tokens.some((token) => {
       try {
         validate(initData, token);
         return true;
-      } catch {
+      } catch (err) {
+        failure = err;
         return false;
       }
     });
     if (!isValid && !authDisabled) {
-      throw new UnauthorizedException('Невалідні дані Telegram init data');
+      throw initDataRejected(failure, 'Невалідні дані Telegram init data');
     }
   } else if (!authDisabled) {
     throw new UnauthorizedException(

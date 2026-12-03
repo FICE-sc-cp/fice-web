@@ -3,10 +3,16 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AdminAccessService } from './admin-access.service';
+import { STALE_INIT_DATA } from './init-data.util';
 
 jest.mock('@tma.js/init-data-node', () => ({
   validate: jest.fn((initData: string) => {
     if (initData === 'invalid') throw new Error('bad signature');
+    if (initData === 'stale') {
+      throw Object.assign(new Error('Init data expired'), {
+        name: 'ExpiredError',
+      });
+    }
   }),
 }));
 
@@ -52,6 +58,13 @@ describe('AdminAccessService', () => {
     isUserInChat.mockRejectedValue(new ServiceUnavailableException());
     await expect(service.isAdmin(initDataFor(1))).rejects.toBeInstanceOf(
       ServiceUnavailableException,
+    );
+  });
+
+  it('tells a mini app kept open over a day to reopen', async () => {
+    await expect(service.assertAdmin('stale')).rejects.toThrow(STALE_INIT_DATA);
+    await expect(service.assertAdmin('invalid')).rejects.toThrow(
+      'Invalid Telegram init data',
     );
   });
 

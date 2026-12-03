@@ -7,7 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { validate } from '@tma.js/init-data-node';
 import { BotService } from '../bot/bot.service';
-import { extractTelegramUser } from './init-data.util';
+import { extractTelegramUser, initDataRejected } from './init-data.util';
 
 @Injectable()
 export class AdminAccessService {
@@ -34,8 +34,8 @@ export class AdminAccessService {
     }
     try {
       validate(initData, token);
-    } catch {
-      throw new UnauthorizedException('Invalid Telegram init data');
+    } catch (err) {
+      throw initDataRejected(err, 'Invalid Telegram init data');
     }
 
     const groupId = this.configService.get<string>('ADMIN_GROUP_CHAT_ID');
