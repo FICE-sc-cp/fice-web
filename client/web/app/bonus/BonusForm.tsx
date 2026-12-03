@@ -32,6 +32,36 @@ type Errors = Partial<Record<'fullName' | 'group' | 'telegramTag' | 'points' | '
   roles?: RoleErrors;
 };
 
+/** A line per ticked role or department that the student finishes with what they did there. */
+export function rolePrompts(roles: RolesValue): string[] {
+  const prompts: string[] = [];
+  if (roles.on.starosta) prompts.push('Як староста групи: ');
+  if (roles.on.deputy) prompts.push('Як заступник старости: ');
+  if (roles.on.curator) prompts.push('Як куратор: ');
+  if (roles.on.council) {
+    for (const name of roles.council) {
+      prompts.push(name === 'Інше' ? 'У Студраді: ' : `У департаменті «${name}»: `);
+    }
+  }
+  return prompts;
+}
+
+/**
+ * The reasoning after the ticks changed: new prompts go at the end, prompts
+ * of what was unticked go away while nothing is written after them.
+ */
+export function syncPrompts(reason: string, before: string[], after: string[]): string {
+  const untouched = (line: string, prompt: string) => line.trim() === prompt.trim();
+  let lines = reason ? reason.split('\n') : [];
+  const gone = before.filter((prompt) => !after.includes(prompt));
+  lines = lines.filter((line) => !gone.some((prompt) => untouched(line, prompt)));
+  const added = after.filter(
+    (prompt) => !before.includes(prompt) && !lines.some((line) => line.startsWith(prompt.trim())),
+  );
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  return [...lines, ...added].join('\n');
+}
+
 function rolesProblems(roles: RolesValue): RoleErrors {
   const found: RoleErrors = {};
   if (roles.on.curator) {
@@ -89,7 +119,11 @@ export function BonusForm() {
     if (groupError) found.group = groupError;
     if (!USERNAME.test(cleanTag(tag))) found.telegramTag = 'Тег у форматі @username';
     if (!points) found.points = 'Обери кількість балів';
+    const unfinished = rolePrompts(roles).find((prompt) =>
+      reason.split('\n').some((line) => line.trim() === prompt.trim()),
+    );
     if (!reason.trim()) found.reason = 'Розкажи, за що ти претендуєш на бали';
+    else if (unfinished) found.reason = `Допиши, що ти робив: «${unfinished.trim()}»`;
     const roleErrors = rolesProblems(roles);
     if (Object.keys(roleErrors).length) found.roles = roleErrors;
     return found;
@@ -239,16 +273,20 @@ export function BonusForm() {
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-xl font-extrabold tracking-tight sm:text-2xl">Твоя роль</legend>
-        <p className="text-sm text-muted">Познач усе, що про тебе. Якщо нічого не підходить, пропусти.</p>
+        <p className="text-sm text-muted">Познач усе, що про тебе.</p>
         <RolesField
           value={roles}
           ownGroup={group}
           errors={errors.roles ?? {}}
           onChange={(next) => {
+            setReason((text) => syncPrompts(text, rolePrompts(roles), rolePrompts(next)));
             setRoles(next);
             if (errors.roles) setErrors((found) => ({ ...found, roles: undefined }));
           }}
         />
+        <p className="text-sm text-muted">
+          Нічого з цього, але допомагав Студраді? Коротко опиши це в обґрунтуванні нижче.
+        </p>
       </fieldset>
 
       <fieldset className="flex flex-col gap-3">
