@@ -21,6 +21,7 @@ import {
   BonusAdminDto,
   BonusSettingsDto,
   DeanStatusDto,
+  MoveDto,
   ScoreDto,
   SubmitBonusDto,
   UpdateBonusDto,
@@ -120,6 +121,18 @@ export class BonusController {
     @Body() dto: ScoreDto,
   ) {
     return this.bonus.setScore(this.user(req), id, part, dto.points);
+  }
+
+  @Post('admin/entries/:id/move')
+  @ApiOperation({
+    summary: 'Send an application to the department the applicant meant',
+  })
+  moveDepartment(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MoveDto,
+  ) {
+    return this.bonus.moveDepartment(this.user(req), id, dto.from, dto.to);
   }
 
   @Delete('admin/entries/:id')

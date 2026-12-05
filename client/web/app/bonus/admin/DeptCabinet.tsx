@@ -34,13 +34,16 @@ export function DeptCabinet({
   items,
   departments,
   put,
+  drop,
 }: {
   api: BonusAdminApi;
   items: BonusEntry[];
   departments: string[];
   put: (entry: BonusEntry) => void;
+  drop: (id: string) => void;
 }) {
   const [filter, setFilter] = useState<Filter>('todo');
+  const [moved, setMoved] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const done = items.filter((e) => scored(e, departments)).length;
@@ -60,6 +63,11 @@ export function DeptCabinet({
           департаменті, до {MAX_TOTAL}. Бали за інші ролі ставить президія, разом виходить не більше {MAX_TOTAL}.
         </p>
       </section>
+      {moved && (
+        <p role="status" className="rounded-xl border border-brand-green/40 bg-brand-green/10 px-4 py-3 text-sm font-semibold text-brand-green">
+          {moved}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <input
@@ -91,7 +99,17 @@ export function DeptCabinet({
         <ul className="flex flex-col gap-3">
           {shown.map((e) => (
             <li key={e.id}>
-              <Card entry={e} api={api} parts={myParts(e, departments)} several={departments.length > 1} put={put} />
+              <Card
+                entry={e}
+                api={api}
+                parts={myParts(e, departments)}
+                several={departments.length > 1}
+                put={put}
+                onMoved={(to) => {
+                  drop(e.id);
+                  setMoved(`${e.fullName}: перенаправлено в департамент «${departmentName(to)}»`);
+                }}
+              />
             </li>
           ))}
         </ul>
@@ -106,12 +124,14 @@ function Card({
   parts,
   several,
   put,
+  onMoved,
 }: {
   entry: BonusEntry;
   api: BonusAdminApi;
   parts: string[];
   several: boolean;
   put: (entry: BonusEntry) => void;
+  onMoved: (to: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -155,7 +175,72 @@ function Card({
           ))}
         </div>
       )}
+      {parts[0] && (entry.moveTo ?? []).length > 0 && (
+        <Redirect entry={entry} api={api} from={parts[0].slice(5)} onMoved={onMoved} />
+      )}
     </article>
+  );
+}
+
+/**
+ * "Не мій департамент": applicants mix departments up, so a head sends the
+ * application to the one they meant. Only to departments it isn't in yet.
+ */
+function Redirect({
+  entry,
+  api,
+  from,
+  onMoved,
+}: {
+  entry: BonusEntry;
+  api: BonusAdminApi;
+  from: string;
+  onMoved: (to: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const move = async (to: string) => {
+    const question = `Перенаправити заявку «${entry.fullName}» з «${departmentName(from)}» у департамент «${departmentName(to)}»? Твій бал за неї зникне.`;
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.move(entry.id, from, to);
+      onMoved(to);
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-3 text-xs font-bold text-subtle underline-offset-4 hover:text-fg hover:underline"
+      >
+        Не мій департамент? Перенаправити
+      </button>
+    );
+  }
+  return (
+    <div className="mt-3 flex flex-col gap-2 rounded-xl border border-border bg-bg-soft p-3">
+      <span className="text-xs font-bold text-subtle">Куди перенаправити заявку</span>
+      <div className="flex flex-wrap gap-2">
+        {(entry.moveTo ?? []).map((slug) => (
+          <SmallButton key={slug} className="px-3 py-1.5 text-xs" disabled={busy} onClick={() => move(slug)}>
+            {departmentName(slug)}
+          </SmallButton>
+        ))}
+        <SmallButton tone="ghost" className="px-3 py-1.5 text-xs" disabled={busy} onClick={() => setOpen(false)}>
+          Скасувати
+        </SmallButton>
+      </div>
+      {error && <span className="text-xs font-semibold text-brand-red">{error}</span>}
+    </div>
   );
 }
 

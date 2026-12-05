@@ -395,8 +395,10 @@ Applications for additional points for the council's lists to the dean's office.
   deputy (5), curator (10, prefilled) and other help; each department ticked
   is scored by its head (the head with a Telegram tag in the site admin, or a
   deputy the presidium adds for that department on «Доступ»), who sees only
-  their department's applicants. An approved application's points are the
-  sum, at most 20. «Заявки» is the review queue: the text
+  their department's applicants. Applicants mix departments up, so a head can
+  send an application on to the department meant, one it isn't in yet (their
+  points for it go with it). An approved application's points are the sum,
+  at most 20. «Заявки» is the review queue: the text
   and files of each application, the points to confirm, a comment, and a warning
   when the same person applied twice (J / K move through the list). «Список
   балів» holds the confirmed points by group, plus points the presidium adds

@@ -201,6 +201,15 @@ export class BonusAdminDto {
   departmentSlug?: string;
 }
 
+/** Sends an application to the department the applicant meant. */
+export class MoveDto {
+  @IsIn(DEPARTMENT_SLUGS)
+  from: string;
+
+  @IsIn(DEPARTMENT_SLUGS)
+  to: string;
+}
+
 /** A part's points; null clears it. */
 export class ScoreDto {
   @IsOptional()

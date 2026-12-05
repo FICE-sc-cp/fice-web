@@ -417,6 +417,40 @@ describe('BonusService', () => {
     });
   });
 
+  it('lets a head redirect a mixed-up department, not into one it has', async () => {
+    const { service, rows } = setup();
+    const head = { telegramId: 7n, username: 'media_head', staffName: 'H' };
+    const { id } = await service.submit({
+      ...form,
+      reason: 'Член департаменту «Медіа»\nЧлен департаменту «Мерч»\nМонтаж',
+      roles: { council: ['Медіа', 'Мерч'] },
+    });
+    await service.setScore(head, id, 'dept:media', 4);
+    const view = await service.adminView(head);
+    expect(view.items[0]).toMatchObject({
+      moveTo: ['projects', 'education', 'partnerships', 'applicants'],
+    });
+
+    await expect(
+      service.moveDepartment(head, id, 'media', 'merch'),
+    ).rejects.toThrow(BadRequestException); // already in Мерч
+    await expect(
+      service.moveDepartment(head, id, 'merch', 'projects'),
+    ).rejects.toThrow(ForbiddenException); // not their department
+
+    await service.moveDepartment(head, id, 'media', 'projects');
+    const moved = rows.get(id)!;
+    expect(moved.roles).toEqual({ council: ['Проєктний', 'Мерч'] });
+    expect(moved.reason).toBe(
+      'Член департаменту «Проєктний»\nЧлен департаменту «Мерч»\nМонтаж',
+    );
+    const { scores } = await service
+      .adminView(boss)
+      .then((v) => v.items.find((i) => i.id === id)!);
+    expect(scores).toEqual([]); // the media head's 4 went with it
+    expect((await service.adminView(head)).items).toEqual([]);
+  });
+
   it('refuses to delete a student application', async () => {
     const { service } = setup();
     const { id } = await service.submit(form);

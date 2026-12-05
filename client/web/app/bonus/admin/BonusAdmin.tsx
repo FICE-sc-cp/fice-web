@@ -158,7 +158,7 @@ export function BonusAdmin() {
             {error}
           </p>
         )}
-        <DeptCabinet api={api} items={items} departments={departments} put={put} />
+        <DeptCabinet api={api} items={items} departments={departments} put={put} drop={drop} />
       </div>
     );
   }

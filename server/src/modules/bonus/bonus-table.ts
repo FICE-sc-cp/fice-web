@@ -73,6 +73,28 @@ export function partsOf(raw: unknown): ScorePart[] {
   return parts;
 }
 
+export const departmentNameOf = (slug: string) =>
+  Object.keys(DEPARTMENT_SLUG).find((name) => DEPARTMENT_SLUG[name] === slug);
+
+/** Departments an application can be redirected to: those it doesn't have yet. */
+export function moveTargets(raw: unknown): string[] {
+  const council = ((raw ?? {}) as BonusRoles).council ?? [];
+  return Object.entries(DEPARTMENT_SLUG)
+    .filter(([name]) => !council.includes(name))
+    .map(([, slug]) => slug);
+}
+
+/** The reasoning with the form's line about department `from` now about `to`. */
+export function movedReason(reason: string, from: string, to: string): string {
+  const line = new RegExp(
+    `^(\\s*(?:Член департаменту|У департаменті) «)${from}(»)`,
+  );
+  return reason
+    .split('\n')
+    .map((text) => text.replace(line, `$1${to}$2`))
+    .join('\n');
+}
+
 /** Reasoning lines the form wrote about a role (any version of the form). */
 const ROLE_LINE =
   /^(Староста групи|Заступник старости групи|Куратор груп|Як староста|Як заступник|Як куратор|Член Студради|У Студраді)/;
@@ -89,7 +111,7 @@ export function forHead<
     BonusApplication,
     'roles' | 'reason' | 'requested' | 'note' | 'reviewedBy'
   > & { scores: { part: string }[] },
->(row: T, departments: string[]): T {
+>(row: T, departments: string[]): T & { moveTo: string[] } {
   const mine = (name: string) => departments.includes(DEPARTMENT_SLUG[name]);
   const council = ((row.roles as BonusRoles).council ?? []).filter(mine);
   const elsewhere = (line: string) => {
@@ -112,6 +134,8 @@ export function forHead<
     requested: null,
     note: null,
     reviewedBy: null,
+    // Where a head may send it, if the applicant mixed up the departments.
+    moveTo: moveTargets(row.roles),
   };
 }
 

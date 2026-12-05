@@ -123,6 +123,8 @@ export interface BonusEntry {
   roles: BonusRoles;
   /** Points per part (see partsOf); an approved application's points are their sum. */
   scores: { part: string; points: number; setBy: string }[];
+  /** Given to a department head: departments they can redirect it to (the applicant mixed them up). */
+  moveTo?: string[];
   status: BonusStatus;
   points: number | null;
   note: string | null;
@@ -196,6 +198,8 @@ export function bonusAdminApi(login: string, dev = '') {
     remove: (id: string) => call<{ id: string }>('DELETE', `/entries/${id}`),
     addAdmin: (telegramTag: string, departmentSlug?: string) =>
       call<BonusAdminEntry[]>('POST', '/admins', { telegramTag, departmentSlug }),
+    move: (id: string, from: string, to: string) =>
+      call<{ id: string; movedTo: string }>('POST', `/entries/${id}/move`, { from, to }),
     setScore: (id: string, part: string, points: number | null) =>
       call<BonusEntry>('PUT', `/entries/${id}/scores/${encodeURIComponent(part)}`, { points }),
     removeAdmin: (telegramTag: string) =>

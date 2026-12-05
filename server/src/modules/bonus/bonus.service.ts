@@ -33,7 +33,9 @@ import {
 import {
   BonusRoles,
   DEPARTMENT_SLUG,
+  departmentNameOf,
   forHead,
+  movedReason,
   partsOf,
   totalOf,
 } from './bonus-table';
@@ -401,6 +403,54 @@ export class BonusService {
     }
     const saved = await this.row(id);
     return isAdmin ? saved : forHead(saved, departments);
+  }
+
+  /**
+   * Moves an application from a department the applicant mixed up to the one
+   * they meant: a head of `from` (or a full admin) can, to a department the
+   * application doesn't have yet. The points `from` gave go with it.
+   */
+  async moveDepartment(user: User, id: string, from: string, to: string) {
+    const { isAdmin, departments } = await this.access(user);
+    if (!isAdmin && !departments.includes(from)) {
+      throw new ForbiddenException(
+        'Перенаправити можна лише зі свого департаменту',
+      );
+    }
+    const row = await this.row(id);
+    const roles = row.roles as BonusRoles;
+    const council = roles.council ?? [];
+    const fromName = departmentNameOf(from);
+    const toName = departmentNameOf(to);
+    if (!fromName || !council.includes(fromName)) {
+      throw new BadRequestException('Цієї заявки немає в цьому департаменті');
+    }
+    if (!toName || council.includes(toName)) {
+      throw new BadRequestException('Туди цю заявку перенаправити не можна');
+    }
+    if (row.deanStatus === 'ENTERED') throw new ConflictException(LOCKED);
+
+    await this.prisma.bonusScore.deleteMany({
+      where: { applicationId: id, part: `dept:${from}` },
+    });
+    const scores = await this.prisma.bonusScore.findMany({
+      where: { applicationId: id },
+    });
+    await this.prisma.bonusApplication.update({
+      where: { id },
+      data: {
+        roles: {
+          ...roles,
+          council: council.map((name) => (name === fromName ? toName : name)),
+        } as Prisma.InputJsonObject,
+        reason: movedReason(row.reason, fromName, toName),
+        ...(row.status === 'APPROVED' && scores.length
+          ? { points: totalOf(scores) }
+          : {}),
+      },
+    });
+    const saved = await this.row(id);
+    return isAdmin ? saved : { id, movedTo: to };
   }
 
   private async adminList() {
