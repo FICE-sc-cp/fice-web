@@ -451,6 +451,24 @@ describe('BonusService', () => {
     expect((await service.adminView(head)).items).toEqual([]);
   });
 
+  it('cuts a sum over what is due with negative other help', async () => {
+    const { service, rows } = setup();
+    const { id } = await service.submit({
+      ...form,
+      roles: { council: ['Медіа', 'Мерч'] },
+    });
+    await service.setScore(boss, id, 'dept:media', 15);
+    await service.setScore(boss, id, 'dept:merch', 15);
+    await service.setScore(boss, id, 'other', -15);
+    await expect(service.setScore(boss, id, 'dept:media', -1)).rejects.toThrow(
+      BadRequestException,
+    );
+    await service.update(boss, id, { status: 'APPROVED' });
+    expect(rows.get(id)?.points).toBe(15); // 30 - 15
+    await service.setScore(boss, id, 'other', -20);
+    expect(rows.get(id)?.points).toBe(10);
+  });
+
   it('refuses to delete a student application', async () => {
     const { service } = setup();
     const { id } = await service.submit(form);

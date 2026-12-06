@@ -375,6 +375,16 @@ export class BonusService {
       throw new ForbiddenException('Ти оцінюєш лише свій департамент');
     }
     if (row.deanStatus === 'ENTERED') throw new ConflictException(LOCKED);
+    // Only "other" goes below zero: it cuts down a sum over what is due
+    // (a first-year with 30 points across departments, say).
+    if (
+      points !== null &&
+      points !== undefined &&
+      points < 0 &&
+      part !== 'other'
+    ) {
+      throw new BadRequestException(`За «${target.label}» — не менше 0`);
+    }
     if (points !== null && points !== undefined && points > target.max) {
       throw new BadRequestException(
         `За «${target.label}» — не більше ${target.max}`,

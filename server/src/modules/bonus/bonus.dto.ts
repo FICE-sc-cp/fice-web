@@ -214,7 +214,7 @@ export class MoveDto {
 export class ScoreDto {
   @IsOptional()
   @IsInt()
-  @Min(0)
+  @Min(-MAX_POINTS)
   @Max(MAX_POINTS)
   points?: number | null;
 }

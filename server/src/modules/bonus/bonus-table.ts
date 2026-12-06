@@ -139,10 +139,14 @@ export function forHead<
   };
 }
 
+/** The sum of the parts, from 0 to 20 ("other" may be negative to cut it down). */
 export const totalOf = (scores: { points: number }[]) =>
-  Math.min(
-    MAX_TOTAL,
-    scores.reduce((sum, s) => sum + s.points, 0),
+  Math.max(
+    0,
+    Math.min(
+      MAX_TOTAL,
+      scores.reduce((sum, s) => sum + s.points, 0),
+    ),
   );
 
 /** "Староста 5 · Куратор 10 · Медіа 5". */

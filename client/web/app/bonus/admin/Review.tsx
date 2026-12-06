@@ -6,6 +6,7 @@ import { mediaUrl } from '@/lib/api';
 import {
   MAX_POINTS,
   partsOf,
+  minOf,
   personKey,
   points,
   justification,
@@ -207,7 +208,9 @@ function Detail({
     ),
   );
   const values = parts.map((p) => Number(scores[p.part]) || 0);
-  const invalid = parts.some((p, i) => values[i] < 0 || values[i] > p.max || !Number.isInteger(values[i]));
+  const invalid = parts.some(
+    (p, i) => values[i] < minOf(p.part) || values[i] > p.max || !Number.isInteger(values[i]),
+  );
   const total = totalOf(values);
   const [note, setNote] = useState(entry.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -458,14 +461,14 @@ function Detail({
                           : p.part.startsWith('dept:')
                             ? 'чекає оцінки голови департаменту'
                             : p.part === 'other'
-                              ? 'допомога без ролі чи департаменту'
+                              ? 'допомога без ролі; мінус зрізає суму (напр. −15)'
                               : ''}
                       </span>
                     </span>
                     <input
                       type="number"
                       inputMode="numeric"
-                      min={0}
+                      min={minOf(p.part)}
                       max={p.max}
                       placeholder="—"
                       value={scores[p.part]}

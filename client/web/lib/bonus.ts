@@ -68,7 +68,9 @@ export function partsOf(roles: BonusRoles | null | undefined): ScorePart[] {
   return parts;
 }
 
-export const totalOf = (points: number[]) => Math.min(MAX_TOTAL, points.reduce((a, b) => a + b, 0));
+/** The sum, from 0 to 20: "other" may be negative to cut it down. */
+export const totalOf = (points: number[]) => Math.max(0, Math.min(MAX_TOTAL, points.reduce((a, b) => a + b, 0)));
+export const minOf = (part: string) => (part === 'other' ? -MAX_TOTAL : 0);
 
 /**
  * What the presidium writes into the dean's database: the facts behind the
