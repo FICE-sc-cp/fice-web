@@ -105,11 +105,13 @@ describe('MerchSheetService', () => {
 
     expect(url(0)).toContain(`/${ID}?fields=sheets.properties.title`);
     const quoted = encodeURIComponent("'Замовлення'");
-    expect(url(1)).toContain(`/values/${quoted}!A1?valueInputOption=RAW`);
-    expect(init(1).method).toBe('PUT');
-    const table = written(1);
+    expect(url(1)).toContain(`/values/${quoted}!A:I`);
+    expect(init(1).method).toBe('GET');
+    expect(url(2)).toContain(`/values/${quoted}!A1?valueInputOption=RAW`);
+    expect(init(2).method).toBe('PUT');
+    const table = written(2);
     expect(table).toHaveLength(2);
-    expect(table[0][0]).toBe('№');
+    expect(table[0][0]).toBe('ID');
     // Column H stays empty on a cancelled order.
     expect(table[1]).toEqual([
       '7',
@@ -120,9 +122,40 @@ describe('MerchSheetService', () => {
       'Нова Пошта Київ, відділення 1',
       'Футболка M x2',
       '',
+      '',
     ]);
-    expect(url(2)).toContain(`/values/${quoted}!A3:H:clear`);
-    expect(init(2).method).toBe('POST');
+    expect(url(3)).toContain(`/values/${quoted}!A3:I:clear`);
+    expect(init(3).method).toBe('POST');
+  });
+
+  it('keeps a typed note on its order after people sorted the sheet', async () => {
+    const { service, prisma } = build();
+    prisma.merchOrder.findMany.mockResolvedValue([{ ...order, id: 5 }, order]);
+    fetchMock.mockImplementation((target) =>
+      Promise.resolve(
+        reply(
+          target.includes('?fields=')
+            ? { sheets: [{ properties: { title: 'Замовлення' } }] }
+            : target.includes('!A:I')
+              ? {
+                  values: [
+                    ['ID', '', '', '', '', '', '', '', 'Примітки'],
+                    ['7', '', '', '', '', '', '', '', 'віддати в п’ятницю'],
+                    ['5'],
+                  ],
+                }
+              : {},
+        ),
+      ),
+    );
+
+    await service.tick();
+
+    expect(written(2).map((r) => [r[0], r[8]])).toEqual([
+      ['ID', 'Примітки'],
+      ['5', ''],
+      ['7', 'віддати в п’ятницю'],
+    ]);
   });
 
   it('empties the sheet down to the header after /clear_orders', async () => {
@@ -137,8 +170,8 @@ describe('MerchSheetService', () => {
 
     await service.tick();
 
-    expect(written(0)).toHaveLength(1);
-    expect(url(1)).toContain('!A2:H:clear');
+    expect(written(1)).toHaveLength(1);
+    expect(url(2)).toContain('!A2:I:clear');
   });
 
   it('makes one cheap query and no Google call while nothing changed', async () => {
@@ -167,8 +200,8 @@ describe('MerchSheetService', () => {
 
     await service.tick();
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(url(0)).toContain('valueInputOption=RAW');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(url(1)).toContain('valueInputOption=RAW');
   });
 
   it('doubles a quote in a tab name, as A1 notation wants', async () => {
@@ -203,7 +236,7 @@ describe('MerchSheetService', () => {
 
     now.mockReturnValue(1_000_000 + FIVE_MINUTES);
     await service.tick();
-    expect(fetchMock).toHaveBeenCalledTimes(3); // the tab, the rows, the tail
+    expect(fetchMock).toHaveBeenCalledTimes(4); // the tab, the notes, the rows, the tail
   });
 
   it('reads the first tab again after an error, so a renamed tab heals', async () => {

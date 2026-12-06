@@ -514,19 +514,27 @@ describe('ordersTable', () => {
       ...over,
     }) as unknown as SheetOrder;
 
-  it('writes the header first, columns A to H', () => {
+  it('writes the header first, columns A to I', () => {
     expect(ordersTable([])).toEqual([
       [
-        '№',
+        'ID',
         'Статус',
         'Сума',
-        'Отримувач',
+        'ПІБ',
         'Телефон',
         'Доставка',
         'Позиції',
-        'Адмін',
+        'Менеджер',
+        'Примітки',
       ],
     ]);
+  });
+
+  it('puts a note back on the order with its id', () => {
+    const notes = new Map([['17', 'передзвонити']]);
+    expect(
+      ordersTable([row(), row({ id: 18 })], notes).map((r) => r[8]),
+    ).toEqual(['Примітки', 'передзвонити', '']);
   });
 
   it('writes one row per order, without the no-size value', () => {
@@ -539,6 +547,7 @@ describe('ordersTable', () => {
       'Нова Пошта Київ, відділення 5',
       'Футболка M Білий x2; Наліпка x1',
       'Олена',
+      '',
     ]);
   });
 

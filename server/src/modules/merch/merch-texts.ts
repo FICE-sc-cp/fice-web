@@ -373,18 +373,22 @@ export function adminKeyboard(
 
 export type SheetOrder = MerchOrder & { items: MerchOrderItem[] };
 
-/** Header first, columns A to H only, so a column the owner adds to the right survives. */
-export function ordersTable(orders: SheetOrder[]): string[][] {
+/** Header first, columns A to I; notes (I) are typed by people, carried by order id. */
+export function ordersTable(
+  orders: SheetOrder[],
+  notes: ReadonlyMap<string, string> = new Map(),
+): string[][] {
   return [
     [
-      '№',
+      'ID',
       'Статус',
       'Сума',
-      'Отримувач',
+      'ПІБ',
       'Телефон',
       'Доставка',
       'Позиції',
-      'Адмін',
+      'Менеджер',
+      'Примітки',
     ],
     ...orders.map((o) => [
       String(o.id),
@@ -401,6 +405,7 @@ export function ordersTable(orders: SheetOrder[]): string[][] {
         )
         .join('; '),
       o.status === 'CANCELLED' ? '' : (o.statusBy ?? ''),
+      notes.get(String(o.id)) ?? '',
     ]),
   ];
 }
