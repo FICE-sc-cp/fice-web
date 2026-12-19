@@ -25,9 +25,9 @@ describe('NewsService main post', () => {
     const { prisma, service } = setup();
 
     await expect(service.findFeatured()).resolves.toBe(news);
-    // A draft or a scheduled post never matches, chosen or not.
+    // A draft, a scheduled or an archived post never matches, chosen or not.
     expect(prisma.news.findFirst).toHaveBeenCalledWith({
-      where: { isDraft: false, publishDate: { lte: NOW } },
+      where: { isDraft: false, archivedAt: null, publishDate: { lte: NOW } },
       orderBy: [{ isFeatured: 'desc' }, { publishDate: 'desc' }],
     });
   });
@@ -65,5 +65,28 @@ describe('NewsService main post', () => {
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.news.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('archives a post off the main place and restores it with changes', async () => {
+    const { prisma, service } = setup();
+
+    await service.update('n1', { archived: true });
+    expect(prisma.news.update).toHaveBeenLastCalledWith({
+      where: { id: 'n1' },
+      data: { archivedAt: NOW, isFeatured: false },
+    });
+
+    await service.update('n1', { archived: false, title: 'Нова назва' });
+    expect(prisma.news.update).toHaveBeenLastCalledWith({
+      where: { id: 'n1' },
+      data: { title: 'Нова назва', archivedAt: null },
+    });
+
+    // A plain edit leaves the post where it is, in the archive or out of it.
+    await service.update('n1', { title: 'Ще одна' });
+    expect(prisma.news.update).toHaveBeenLastCalledWith({
+      where: { id: 'n1' },
+      data: { title: 'Ще одна' },
+    });
   });
 });

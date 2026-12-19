@@ -288,6 +288,8 @@ export interface News {
   isDraft: boolean;
   /** The big card on the site's news page (one post at a time). */
   isFeatured: boolean;
+  /** Set while the post is in the archive. */
+  archivedAt: string | null;
 }
 
 export interface Applicant {
@@ -598,8 +600,10 @@ export const api = {
   setFactNote: (key: string, note: string) =>
     request<unknown>(`/facts/notes/${key}`, { method: 'PUT', ...json({ note }) }),
 
-  news: (page = 1, limit = 20) =>
-    request<Paginated<News>>(`/news?page=${page}&limit=${limit}&draft=true`),
+  news: (page = 1, limit = 20, archived = false) =>
+    request<Paginated<News>>(
+      `/news?page=${page}&limit=${limit}&draft=true${archived ? '&archived=true' : ''}`,
+    ),
   newsStats: (from?: string, to?: string) => {
     const params = new URLSearchParams();
     if (from) params.set('from', from);
@@ -608,7 +612,7 @@ export const api = {
   },
   newsById: (id: string) => request<News>(`/news/${id}`),
   createNews: (body: NewsInput) => request<News>('/news', { method: 'POST', ...json(body) }),
-  updateNews: (id: string, body: Partial<NewsInput>) =>
+  updateNews: (id: string, body: Partial<NewsInput> & { archived?: boolean }) =>
     request<News>(`/news/${id}`, { method: 'PATCH', ...json(body) }),
   deleteNews: (id: string) => request<News>(`/news/${id}`, { method: 'DELETE' }),
   featureNews: (id: string) => request<News>(`/news/${id}/featured`, { method: 'PUT' }),

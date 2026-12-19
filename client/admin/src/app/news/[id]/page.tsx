@@ -27,8 +27,11 @@ export default function EditNewsPage() {
     queryFn: () => api.newsById(id),
   });
 
+  const archived = !!data?.archivedAt;
+
   const mutation = useMutation({
-    mutationFn: (input: Partial<NewsInput>) => api.updateNews(id, input),
+    mutationFn: (input: Partial<NewsInput>) =>
+      api.updateNews(id, archived ? { ...input, archived: false } : input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['news'] });
       hapticNotify('success');
@@ -54,14 +57,20 @@ export default function EditNewsPage() {
 
   return (
     <main className="mx-auto max-w-xl px-4 py-6">
-      <PageHeader title="Редагувати новину" />
+      <PageHeader title={archived ? 'Відновити новину' : 'Редагувати новину'} />
+      {archived && (
+        <p className="-mt-2 mb-4 text-sm text-muted">
+          Зміни, що треба, і натисни «Відновити». Дата публікації лишиться стара;
+          щоб новина стала першою, постав сьогоднішню.
+        </p>
+      )}
       {isLoading ? (
         <div className="flex justify-center py-12">
           <Spinner />
         </div>
       ) : (
         <NewsForm
-          submitLabel="Зберегти"
+          submitLabel={archived ? 'Відновити' : 'Зберегти'}
           submitting={mutation.isPending}
           onSubmit={handleSubmit}
           error={mutation.error}

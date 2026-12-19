@@ -16,9 +16,18 @@ export class NewsService {
     return this.prisma.news.create({ data: dto });
   }
 
-  async findAll({ page, limit, search, category, draft }: NewsQueryDto) {
+  async findAll({
+    page,
+    limit,
+    search,
+    category,
+    draft,
+    archived,
+  }: NewsQueryDto) {
     const term = search?.trim();
-    const where: Prisma.NewsWhereInput = {};
+    const where: Prisma.NewsWhereInput = {
+      archivedAt: archived ? { not: null } : null,
+    };
     if (!draft) {
       where.isDraft = false;
       where.publishDate = { lte: new Date() };
@@ -37,20 +46,27 @@ export class NewsService {
         where,
         skip: skipFor(page, limit),
         take: limit,
-        orderBy: { publishDate: 'desc' },
+        orderBy: archived ? { archivedAt: 'desc' } : { publishDate: 'desc' },
       }),
       this.prisma.news.count({ where }),
     ]);
     return paginated(items, total, page, limit);
   }
 
-  /** Published news per category between two Kyiv days. */
+  /**
+   * Published news per category between two Kyiv days. Archived news count too,
+   * unless they went to the archive before their date and never came out.
+   */
   async stats({ from, to }: NewsStatsQueryDto) {
     const rows = await this.prisma.news.groupBy({
       by: ['category'],
       where: {
         isDraft: false,
         publishDate: { ...kyivDaysFilter(from, to), lte: new Date() },
+        OR: [
+          { archivedAt: null },
+          { archivedAt: { gt: this.prisma.news.fields.publishDate } },
+        ],
       },
       _count: { _all: true },
     });
@@ -64,12 +80,16 @@ export class NewsService {
 
   /**
    * The big card on the news page: the chosen post, else the latest one.
-   * Drafts and scheduled posts never count, so a chosen one that is hidden
-   * gives way to the latest published post.
+   * Drafts, scheduled and archived posts never count, so a chosen one that is
+   * hidden gives way to the latest published post.
    */
   async findFeatured() {
     const news = await this.prisma.news.findFirst({
-      where: { isDraft: false, publishDate: { lte: new Date() } },
+      where: {
+        isDraft: false,
+        archivedAt: null,
+        publishDate: { lte: new Date() },
+      },
       orderBy: [{ isFeatured: 'desc' }, { publishDate: 'desc' }],
     });
     if (!news) {
@@ -109,9 +129,17 @@ export class NewsService {
     });
   }
 
-  async update(id: string, dto: UpdateNewsDto) {
+  async update(id: string, { archived, ...data }: UpdateNewsDto) {
     await this.findOne(id);
-    return this.prisma.news.update({ where: { id }, data: dto });
+    return this.prisma.news.update({
+      where: { id },
+      data: {
+        ...data,
+        // Restored later, the post comes back as a usual one, not as the main.
+        ...(archived && { archivedAt: new Date(), isFeatured: false }),
+        ...(archived === false && { archivedAt: null }),
+      },
+    });
   }
 
   async remove(id: string) {

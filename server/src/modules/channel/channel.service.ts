@@ -362,7 +362,11 @@ export class ChannelService implements OnModuleInit, OnModuleDestroy {
         where: { status: { in: ['PENDING', 'SCHEDULED', 'FAILED'] } },
       }),
       this.prisma.news.findMany({
-        where: { isDraft: false, publishDate: { gt: new Date() } },
+        where: {
+          isDraft: false,
+          archivedAt: null,
+          publishDate: { gt: new Date() },
+        },
       }),
     ]);
     const items: QueueItem[] = [
@@ -398,7 +402,10 @@ export class ChannelService implements OnModuleInit, OnModuleDestroy {
       return post ? { kind, id, publishAt: post.publishAt, post } : null;
     }
     const news = await this.prisma.news.findUnique({ where: { id } });
-    return news && !news.isDraft && news.publishDate > new Date()
+    return news &&
+      !news.isDraft &&
+      !news.archivedAt &&
+      news.publishDate > new Date()
       ? { kind, id, publishAt: news.publishDate, news }
       : null;
   }
@@ -605,7 +612,8 @@ export class ChannelService implements OnModuleInit, OnModuleDestroy {
       return this.publishNow('channel', id);
     }
     const news = await this.prisma.news.findUnique({ where: { id } });
-    if (!news?.isDraft) throw new BadRequestException(HANDLED);
+    if (!news?.isDraft || news.archivedAt)
+      throw new BadRequestException(HANDLED);
     const later = news.publishDate > now;
     await this.prisma.news.update({
       where: { id },
@@ -622,7 +630,9 @@ export class ChannelService implements OnModuleInit, OnModuleDestroy {
         ? await this.prisma.channelPost.deleteMany({
             where: { id, status: 'PENDING' },
           })
-        : await this.prisma.news.deleteMany({ where: { id, isDraft: true } });
+        : await this.prisma.news.deleteMany({
+            where: { id, isDraft: true, archivedAt: null },
+          });
     if (!count) throw new BadRequestException(HANDLED);
   }
 
@@ -635,7 +645,12 @@ export class ChannelService implements OnModuleInit, OnModuleDestroy {
     }
     const now = new Date();
     const { count } = await this.prisma.news.updateMany({
-      where: { id, isDraft: false, publishDate: { gt: now } },
+      where: {
+        id,
+        isDraft: false,
+        archivedAt: null,
+        publishDate: { gt: now },
+      },
       data: { publishDate: now },
     });
     if (!count) throw new BadRequestException(GONE);
@@ -652,6 +667,7 @@ export class ChannelService implements OnModuleInit, OnModuleDestroy {
         : await this.prisma.news.deleteMany({
             where: {
               id,
+              archivedAt: null,
               OR: [{ isDraft: true }, { publishDate: { gt: new Date() } }],
             },
           });

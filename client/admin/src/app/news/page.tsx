@@ -12,7 +12,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CATEGORY_OPTIONS } from '@/components/forms/NewsForm';
 import { hapticNotify } from '@/lib/telegram';
-import { isVideo, todayInputValue } from '@/lib/utils';
+import { cn, isVideo, todayInputValue } from '@/lib/utils';
 
 /** Published news per category for a chosen period. */
 function NewsStatsCard() {
@@ -72,21 +72,33 @@ function NewsStatsCard() {
 
 export default function NewsListPage() {
   const qc = useQueryClient();
+  const [archive, setArchive] = useState(false);
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['news'],
-    queryFn: () => api.news(1, 50),
+    queryKey: ['news', { archive }],
+    queryFn: () => api.news(1, archive ? 100 : 50, archive),
   });
-  const [pending, setPending] = useState<News | null>(null);
+  const [pending, setPending] = useState<{
+    news: News;
+    action: 'archive' | 'delete';
+  } | null>(null);
   const [now] = useState(Date.now);
 
-  const del = useMutation({
-    mutationFn: (id: string) => api.deleteNews(id),
+  const act = useMutation({
+    mutationFn: ({ news, action }: NonNullable<typeof pending>) =>
+      action === 'archive'
+        ? api.updateNews(news.id, { archived: true })
+        : api.deleteNews(news.id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['news'] });
       hapticNotify('success');
       setPending(null);
     },
   });
+
+  const ask = (news: News, action: 'archive' | 'delete') => {
+    act.reset();
+    setPending({ news, action });
+  };
 
   // The big card on the site's news page; the latest post when none is chosen.
   const feature = useMutation({
@@ -110,7 +122,28 @@ export default function NewsListPage() {
         }
       />
 
-      <NewsStatsCard />
+      <div
+        role="group"
+        aria-label="Список новин"
+        className="mb-4 grid grid-cols-2 gap-1 rounded-2xl border border-border bg-surface p-1"
+      >
+        {([false, true] as const).map((value) => (
+          <button
+            key={String(value)}
+            type="button"
+            aria-pressed={archive === value}
+            onClick={() => setArchive(value)}
+            className={cn(
+              'min-h-10 rounded-xl px-2 text-sm font-semibold transition-colors',
+              archive === value ? 'bg-gradient-main text-black' : 'text-muted hover:text-fg',
+            )}
+          >
+            {value ? 'Архів' : 'Новини'}
+          </button>
+        ))}
+      </div>
+
+      {!archive && <NewsStatsCard />}
 
       {feature.error && (
         <p className="mb-3 text-sm text-brand-red">{feature.error.message}</p>
@@ -124,7 +157,9 @@ export default function NewsListPage() {
         <p className="text-sm text-brand-red">Не вдалося завантажити.</p>
       ) : !data?.items.length ? (
         <p className="py-12 text-center text-sm text-subtle">
-          Поки що порожньо. Додай першу новину.
+          {archive
+            ? 'Архів порожній. Сюди потрапляють новини, які прибрали із сайту кнопкою «В архів».'
+            : 'Поки що порожньо. Додай першу новину.'}
         </p>
       ) : (
         <ul className="flex flex-col gap-3">
@@ -133,7 +168,7 @@ export default function NewsListPage() {
             return (
               <li
                 key={n.id}
-                className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-3"
               >
                 {img && isVideo(img) ? (
                   <video
@@ -159,7 +194,9 @@ export default function NewsListPage() {
                   <p className="truncate font-semibold">{n.title}</p>
                   <p className="truncate text-xs text-subtle">
                     {n.isDraft && 'Чернетка · '}
-                    {new Date(n.publishDate).getTime() > now
+                    {n.archivedAt
+                      ? `В архіві з ${new Date(n.archivedAt).toLocaleDateString('uk-UA')}`
+                      : new Date(n.publishDate).getTime() > now
                       ? `Заплановано на ${new Date(n.publishDate).toLocaleString('uk-UA', {
                           day: 'numeric',
                           month: 'long',
@@ -168,53 +205,59 @@ export default function NewsListPage() {
                         })}`
                       : new Date(n.publishDate).toLocaleDateString('uk-UA')}
                   </p>
-                  {n.isFeatured ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span className="rounded-full bg-gradient-main px-2.5 py-1 font-bold text-black">
-                        {n.isDraft || new Date(n.publishDate).getTime() > now
-                          ? '★ Головна після публікації'
-                          : '★ Головна новина'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => feature.mutate(n)}
-                        disabled={feature.isPending}
-                        aria-label="Зняти з головної"
-                        className="rounded-lg border border-border px-2.5 py-1 text-muted transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-50"
-                      >
-                        Зняти
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => feature.mutate(n)}
-                      disabled={feature.isPending}
-                      className="mt-2 rounded-lg border border-border px-2.5 py-1 text-xs text-muted transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-50"
-                    >
-                      ☆ Зробити головною
-                    </button>
-                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                  <Link
-                    href={`/news/${n.id}`}
-                    className="rounded-lg border border-border px-3 py-1.5 text-sm text-muted transition-colors hover:text-fg"
-                  >
-                    Ред.
-                  </Link>
+                  {!n.archivedAt && (
+                    <Link
+                      href={`/news/${n.id}`}
+                      className="rounded-lg border border-border px-3 py-1.5 text-sm text-muted transition-colors hover:text-fg"
+                    >
+                      Ред.
+                    </Link>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      del.reset();
-                      setPending(n);
-                    }}
+                    onClick={() => ask(n, 'delete')}
                     aria-label="Видалити"
                     className="rounded-lg px-2 py-1.5 text-brand-red"
                   >
                     ✕
                   </button>
                 </div>
+                {n.archivedAt ? (
+                  <Link
+                    href={`/news/${n.id}`}
+                    className="w-full rounded-lg border border-border px-3 py-1.5 text-center text-sm text-muted transition-colors hover:text-fg"
+                  >
+                    Відновити
+                  </Link>
+                ) : (
+                  <div className="flex w-full flex-wrap items-center gap-2 text-xs">
+                    {n.isFeatured && (
+                      <span className="rounded-full bg-gradient-main px-2.5 py-1 font-bold text-black">
+                        {n.isDraft || new Date(n.publishDate).getTime() > now
+                          ? '★ Головна після публікації'
+                          : '★ Головна новина'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => feature.mutate(n)}
+                      disabled={feature.isPending}
+                      aria-label={n.isFeatured ? 'Зняти з головної' : undefined}
+                      className="rounded-lg border border-border px-2.5 py-1 text-muted transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      {n.isFeatured ? 'Зняти' : '☆ Зробити головною'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => ask(n, 'archive')}
+                      className="rounded-lg border border-border px-2.5 py-1 text-muted transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      В архів
+                    </button>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -223,15 +266,20 @@ export default function NewsListPage() {
 
       <ConfirmDialog
         open={!!pending}
-        title="Видалити новину?"
-        message={pending?.title}
-        loading={del.isPending}
-        error={del.error}
+        title={
+          pending?.action === 'archive'
+            ? 'Прибрати новину в архів?'
+            : 'Видалити новину назавжди?'
+        }
+        message={pending?.news.title}
+        confirmLabel={pending?.action === 'archive' ? 'В архів' : 'Видалити'}
+        loading={act.isPending}
+        error={act.error}
         onCancel={() => {
-          del.reset();
+          act.reset();
           setPending(null);
         }}
-        onConfirm={() => pending && del.mutate(pending.id)}
+        onConfirm={() => pending && act.mutate(pending)}
       />
     </main>
   );

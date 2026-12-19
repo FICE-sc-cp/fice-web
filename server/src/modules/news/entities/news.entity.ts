@@ -13,4 +13,5 @@ export class NewsEntity {
   buttonText: string | null;
   isDraft: boolean;
   isFeatured: boolean;
+  archivedAt: Date | null;
 }

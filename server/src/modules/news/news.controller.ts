@@ -51,7 +51,10 @@ export class NewsController {
     @Query() query: NewsQueryDto,
     @Headers('x-telegram-init-data') initData?: string,
   ) {
-    const draft = await this.adminAccess.draftsAllowed(query.draft, initData);
+    const draft = await this.adminAccess.draftsAllowed(
+      query.draft || query.archived,
+      initData,
+    );
     return this.newsService.findAll({ ...query, draft });
   }
 
@@ -79,7 +82,8 @@ export class NewsController {
     @Headers('x-telegram-init-data') initData?: string,
   ) {
     const news = await this.newsService.findOne(id);
-    const hidden = news.isDraft || news.publishDate > new Date();
+    const hidden =
+      news.isDraft || !!news.archivedAt || news.publishDate > new Date();
     if (hidden && !(await this.adminAccess.isAdmin(initData))) {
       throw new NotFoundException(`News ${id} not found`);
     }
